@@ -1,0 +1,83 @@
+# XcodeGen: `xcodegen -s app/project.yml` writes app/Docket.xcodeproj (git-ignored).
+# Team, bundle ID and server come from Local.xcconfig (git-ignored; copy Local.example.xcconfig).
+name: Docket
+options:
+  deploymentTarget:
+    iOS: "18.0"
+configFiles:
+  Debug: Local.xcconfig
+  Release: Local.xcconfig
+packages:
+  DocketCore:
+    path: DocketCore
+targets:
+  Docket:
+    type: application
+    platform: iOS
+    supportedDestinations: [iOS, macCatalyst]
+    sources: [Docket, Shared]
+    dependencies:
+      - package: DocketCore
+      - target: DocketWidget
+        platformFilter: iOS                      # no widget in the Mac copy (it would bring a provisioning profile)
+    scheme:
+      testTargets: [DocketUITests]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2,6"          # iPhone, iPad, Mac
+        SUPPORTS_MACCATALYST: YES
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_APP_SANDBOX: NO                   # the Mac build is never distributed
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Docket shows your calendars behind your blocks. It never changes them."
+        # Mac copy: hardened runtime needs this to read calendars; a com.apple.security key needs no profile.
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Docket/Mac.entitlements
+        # iPhone/iPad: Keychain sharing, so the widget reads the token. Never on the Mac (needs a profile there).
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": Docket/Docket.entitlements
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+    info:
+      path: Docket/Info.plist
+      properties:
+        CFBundleDisplayName: Docket
+        DocketHost: $(DOCKET_HOST)                       # your server, from Local.xcconfig (Server)
+        DocketKeychainGroup: $(AppIdentifierPrefix)docket.shared   # Keychain group shared with the widget (Token)
+        UIApplicationSupportsIndirectInputEvents: true   # iPad trackpad clicks arrive as pointer, not finger
+  DocketWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    dependencies:
+      - package: DocketCore
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: "$(inherited).widget"
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": Widget/Widget.entitlements
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Docket
+        DocketHost: $(DOCKET_HOST)
+        DocketKeychainGroup: $(AppIdentifierPrefix)docket.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  DocketUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Docket
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: "$(inherited).uitests"

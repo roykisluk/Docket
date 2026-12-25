@@ -1,0 +1,94 @@
+# Docket: notes for whoever changes the code
+
+A planner for one user: tasks in a list, dragged onto a timeline. README.md says what it does and how to set it up.
+
+## Parts
+
+- `src/worker.js`: the API, a Cloudflare Worker with a D1 (SQLite) database, `schema.sql`. `src/caldav.js`: the optional
+  iCloud calendar. `src/parse.js`: the cue parser ("tmrw 9 30m #paper"), shared with the page.
+- `src/client.js` + `web/`: the web page. esbuild bundles it to `web/app.js` and `web/app.css` (not in git) on every
+  `wrangler dev` and deploy, by the `[build]` step.
+- `app/`: the native app, one iOS target that also builds for the Mac (Mac Catalyst), plus a widget (iPhone and iPad).
+  XcodeGen writes the project from `app/project.yml`; never edit `Docket.xcodeproj`. Logic with no screen is in the Swift
+  package `app/DocketCore`; what the app and widget share is in `app/Shared`.
+- `tools/`: `uitest.sh` (UI tests on two simulators), `reinstall.sh` (free Apple accounts), `clean-check.sh` and
+  `pre-push` (nothing personal in the repository), `icon.swift` (draws the icon).
+
+## Private files, each with an example beside it
+
+| File (git-ignored) | Example | Holds |
+|---|---|---|
+| `wrangler.toml` | `wrangler.toml.example` | database ID, domain, time zone, calendar address |
+| `.dev.vars` | `.dev.vars.example` | fake values for local runs |
+| `app/Local.xcconfig` | `app/Local.example.xcconfig` | team ID, bundle ID, server |
+
+A change to one of these files' shape goes in its example too. The API token is a Worker secret, plus
+`~/.config/docket/token` on the Mac; the iCloud login is two Worker secrets. None of them belongs in a file here.
+Before a push run `tools/clean-check.sh` (or install the hook: `ln -s ../../tools/pre-push .git/hooks/pre-push`).
+
+## Run and test
+
+- Once: `npm install`, copy the three example files, `npx wrangler d1 execute docket --local --file schema.sql`.
+- Server and page: `npm run dev` (port 8788). Fake iCloud for the calendar tests: `node test/fake-caldav.js` (port 8797).
+- `npm test`, with both running: parser, event text, API and calendar tests. They run one file at a time
+  (`--test-concurrency=1`): the calendar tests count requests on the shared fake. The calendar tests are skipped when the fake
+  is not up. Against another server: `DOCKET_URL=… DOCKET_TOKEN=… DOCKET_TZ=… npm test` (leaves a few deleted rows).
+- Two browsers against one server: `scripts/e2e.mjs`; its first lines say how.
+- App logic: `swift test --package-path app/DocketCore`.
+- App: `xcodegen -s app/project.yml`, then in Xcode, or
+  `xcodebuild -project app/Docket.xcodeproj -scheme Docket -destination … -derivedDataPath app/build.noindex build` with
+  `platform=macOS,variant=Mac Catalyst` or `generic/platform=iOS`. Without a team, add `CODE_SIGNING_ALLOWED=NO`.
+- UI tests: `tools/uitest.sh`, or one class with `-only-testing:DocketUITests/CueTests`. They use demo data. `ServerTests` needs
+  `TEST_RUNNER_DOCKET_API` and `TEST_RUNNER_DOCKET_TOKEN`, else it is skipped. Test on a narrow iPhone (393 pt) too.
+- Debug builds take launch arguments: `-demo YES` (12 tasks, no network, nothing saved), `-demoSections YES`, `-demoLong YES`,
+  `-api <url> -token <t>` (another server, own file), `-clock 10:00` (pins the time), `-view day|3d|week`, `-calendars YES`,
+  `-widgets YES` (the widget's views in a window), `-cheatsheet YES`.
+
+## Rules
+
+- **The server is the truth.** A device sends only the fields it changed, in order, and fetches rows with a higher `rev`.
+  Rows are never removed, only marked deleted, so `rev` = `MAX(rev) + 1` always grows.
+- **`FIELDS` in `worker.js` is the only list of what a client may write.** A 400 makes the app drop that change and say
+  so, so client and server limits must agree: minutes 5 to 1440, titles 5,000 UTF-16 units (`TITLE_MAX` in `parse.js`,
+  `TaskItem.titleMax` in Swift).
+- **Two cue parsers, one behaviour.** `src/parse.js` and `CueParser.swift` change together, with the same cases in both test
+  files. The cheatsheet's examples are tested against the Swift parser.
+- **An event exists exactly when a task is open, not deleted, not a section, and has a time** (`reconcile` in `worker.js`). A
+  block that already ended keeps its event when it goes back to the list. Docket wins over a change made in Calendar at the
+  same time.
+- **The calendar is on only when `BLOCKS_URL`, `ICLOUD_USER` and `ICLOUD_APP_PASSWORD` are all set.** The password goes only to
+  `icloud.com` (`guard` in `caldav.js`).
+- **The log holds no task text**: `Diagnostics.note` takes literal words, whole numbers and a task's ID. A test checks it.
+- **The widget's kind, "Docket", never changes**: widgets on a home screen are tied to it.
+
+## What has gone wrong before
+
+Server
+- SQLite checks NOT NULL before UPSERT's conflict check, so a one-field `INSERT … ON CONFLICT DO UPDATE` fails on `title`. Hence
+  `UPDATE … RETURNING`, then `INSERT` only when no row changed.
+- `FIELDS[k]` alone lets `constructor` through to the SQL. Use `Object.hasOwn`.
+- For about 20 seconds after a deploy, `/api/*` can still answer from the old Worker. Wait, then test.
+- The free plan gives 10 ms of CPU per request. Finding the calendar with a CalDAV library is too much for that, so its
+  address is a setting; an encoder call per letter while folding a long title cost 8 ms.
+- iCloud answers GET with a weak ETag (`W/"x"`) and PUT with a strong one (`"x"`), and `If-Match` compares strongly. Docket
+  stores the bare form; a 412 reads the current ETag and tries again.
+- iCalendar lines fold at 75 octets, not characters; a Hebrew letter is 2.
+
+Web page
+- FullCalendar 7 hashes its class names and renamed many options: read its own docs, not version 6 examples.
+- An outside drop must call `info.revert()` in `eventReceive` and draw from state, or the block shows twice.
+- The page never redraws while a finger or mouse is down, so a poll cannot end a drag.
+
+App
+- A view that sets its own width from its measured width can shrink by a few points every pass and never settle: the app hung
+  at launch, only on a 393 pt iPhone. Put `.frame(maxWidth: .infinity)` before `onGeometryChange`.
+- The block's resize handle uses a SwiftUI `DragGesture`; the UIKit long-press drag never fired there.
+- `.accessibilityIdentifier` on a container hides its children from UI tests unless it also has
+  `.accessibilityElement(children: .contain)`.
+- A launch argument such as `-view day` pins that `@AppStorage` value for the whole run; a test that changes it must launch without.
+- Synthesized `Codable` leaves nil out, so a field cannot be cleared that way. Changes are sent as `[String: JSONValue]`, with a real null.
+- Entitlements are set per SDK. With the Keychain group on the Mac too, the Mac app would need a provisioning profile that
+  expires; without it, it needs none. For the same reason the widget is not in the Mac app.
+- A `tasks.json` that cannot be read is moved aside (`tasks.damaged-….json`, kept 30 days, at most 5) before anything is saved.
+- In an `.xcconfig`, `//` starts a comment: that is why `DOCKET_HOST` has no `https://`.
+- Xcode's build tools may open the project with a connected iPhone or iPad as the destination: choose it yourself first.

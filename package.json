@@ -1,0 +1,17 @@
+{
+  "name": "docket",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 src/ test/",
+    "dev": "npx wrangler dev --port 8788",
+    "deploy": "npx wrangler deploy"
+  },
+  "dependencies": {
+    "fullcalendar": "^7.1.5",
+    "temporal-polyfill": "^1.0.9"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

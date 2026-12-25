@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.dev.vars
+wrangler.toml
+web/app.js
+web/app.css
+app/*.xcodeproj
+app/build.noindex*
+app/Local.xcconfig
+app/DocketCore/.build

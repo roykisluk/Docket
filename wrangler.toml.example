@@ -1,0 +1,28 @@
+# Copy to wrangler.toml (git-ignored) and fill in database_id and TIME_ZONE.
+name = "docket"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# Your own domain (its zone must be on your Cloudflare account) instead of <name>.<you>.workers.dev:
+# workers_dev = false
+# routes = [{ pattern = "docket.example.com", custom_domain = true }]
+
+# Every deploy and `wrangler dev` rebuilds the page bundle (web/app.js, web/app.css; not in git).
+[build]
+command = "npx esbuild src/client.js --bundle --minify --outfile=web/app.js"
+
+# Static files are public (no data in them); the Worker runs only for paths with no file, i.e. /api/*.
+[assets]
+directory = "web"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "docket"
+database_id = "00000000-0000-0000-0000-000000000000" # printed by `npx wrangler d1 create docket`
+
+[vars]
+# Your time zone: /api/quick-add reads "tmrw 9" on this clock, and calendar events with no zone are in it.
+TIME_ZONE = "UTC"
+# Optional: the iCloud calendar that gets one event per timed block (README, "Calendar"). It also needs the secrets
+# ICLOUD_USER and ICLOUD_APP_PASSWORD. Leave the line out and the server never contacts a calendar.
+# BLOCKS_URL = "https://pXX-caldav.icloud.com/0000000000/calendars/00000000-0000-0000-0000-000000000000/"

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Docket</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Docket">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="cuewrap">
+    <div id="cue-hl" aria-hidden="true"></div>
+    <input id="cue" aria-label="Add a task" placeholder="Add a task: write intro tmrw 9 30m #paper @research" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+  </div>
+  <nav id="bar">
+    <button id="prev" aria-label="Previous">‹</button><button id="today">Today</button><button id="next" aria-label="Next">›</button>
+    <span id="title"></span><span id="sync" hidden></span>
+    <span class="views"><button data-v="timeGridDay">Day</button><button data-v="timeGrid3">3d</button><button data-v="timeGridWeek">Week</button></span>
+    <button id="gear" aria-label="Settings">⚙</button>
+  </nav>
+  <p id="refused" role="alert" hidden></p>
+  <div class="knobs" hidden>
+    <label>Long-press <select id="delay"><option>200</option><option>350</option><option>500</option><option>1000</option></select> ms</label>
+    <label>Phone <select id="layout"><option value="side">side by side</option><option value="stack">list under timeline</option></select></label>
+  </div>
+</header>
+<main>
+  <section id="list"></section>
+  <section id="cal"></section>
+</main>
+<div id="sheet" hidden>
+  <input id="sheet-title" aria-label="Title" enterkeyhint="done">
+  <span id="sheet-hint">Tap a time to place it</span>
+  <button id="back">Back to list</button><button id="done">Done</button><button id="del">Delete</button><button id="close" aria-label="Close">✕</button>
+</div>
+<form id="login" hidden>
+  <p>Paste your Docket token.</p>
+  <p id="login-why" role="alert"></p>
+  <input id="token" type="password" autocomplete="off" aria-label="Token"><button>Save</button>
+</form>
+<script src="app.js"></script>
+</body>
+</html>

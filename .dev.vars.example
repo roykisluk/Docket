@@ -1,0 +1,9 @@
+# For `npm run dev` and `npm test`: copy to .dev.vars (git-ignored). Everything here is fake; the calendar is
+# `node test/fake-caldav.js`. These lines win over the ones in wrangler.toml.
+API_TOKEN=example-token-change-me
+TIME_ZONE=Asia/Tokyo
+BLOCKS_URL=http://localhost:8797/cal/
+CALDAV_DEV=1
+ICLOUD_USER=fake
+ICLOUD_APP_PASSWORD=fake
+CAL_PULL_MS=0
