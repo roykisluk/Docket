@@ -62,15 +62,17 @@ import DocketCore
     }
 
     #if DEBUG && targetEnvironment(simulator)
-    /// `-testEvent <title>`: one event 11:00-12:00 today in the simulator's default calendar (the UI test's fixture).
+    /// `-testEvent <title>`: an event 11:00-12:00 today and tomorrow in the simulator's default calendar (the UI test's fixture).
     private func addTestEvent(_ title: String, now: Date) {
         let d0 = Calendar.current.startOfDay(for: now)
         let old = store.events(matching: store.predicateForEvents(withStart: d0.addingTimeInterval(-86400), end: d0.addingTimeInterval(2 * 86400), calendars: nil))
         for e in old where e.title == title { try? store.remove(e, span: .thisEvent) }
         guard let cal = store.defaultCalendarForNewEvents else { return }
-        let e = EKEvent(eventStore: store)
-        (e.title, e.calendar, e.startDate, e.endDate) = (title, cal, d0.addingTimeInterval(11 * 3600), d0.addingTimeInterval(12 * 3600))
-        try? store.save(e, span: .thisEvent)
+        for h in [11.0, 35] {
+            let e = EKEvent(eventStore: store)
+            (e.title, e.calendar, e.startDate, e.endDate) = (title, cal, d0.addingTimeInterval(h * 3600), d0.addingTimeInterval((h + 1) * 3600))
+            try? store.save(e, span: .thisEvent)
+        }
     }
     #endif
 }

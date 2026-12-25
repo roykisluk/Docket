@@ -117,7 +117,10 @@ final class ListTests: XCTestCase {
             XCTAssertGreaterThan(full.height, any("edit." + id).frame.height)
             app.typeText("\n")
             sleep(1)
-            for _ in 0..<6 where !any("task.d01").isHittable { any("task." + id).swipeDown(velocity: .slow) }   // typing scrolled to the title's end
+            // Typing scrolled to the title's end. Back until all of d01 is below the header: a sliver counts as hittable too.
+            for _ in 0..<6 where !any("task.d01").isHittable || any("task.d01").frame.minY < any("allDay.0").frame.minY {
+                any("task." + id).swipeDown(velocity: .slow)
+            }
             under("task.d01").tap()
             sleep(1)
             XCTAssertEqual(any("task." + id).frame.height, short, accuracy: 1)

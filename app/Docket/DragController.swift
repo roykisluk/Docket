@@ -45,6 +45,10 @@ import DocketCore
     var maxOffsetY: CGFloat = 0
     /// A sideways swipe on the timeline in progress: how far the days have followed the finger.
     var swipeDX: CGFloat = 0
+    /// Swipes that changed the day, and where the new days slide in from (see `DaySlide`).
+    private(set) var slides = 0
+    private(set) var slideFrom: CGFloat = 0
+    func slideIn(from x: CGFloat) { swipeDX = 0; slideFrom = x; slides += 1 }
     private var timer: Timer?
 
     /// Content y in the timeline (0 = midnight) under a point in `board`.

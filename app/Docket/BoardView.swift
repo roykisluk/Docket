@@ -51,7 +51,7 @@ struct BoardView: View {
             } else {
                 HStack(spacing: 0) {
                     list.containerRelativeFrame(.horizontal) { w, _ in width == .compact ? w * 0.42 : min(340, w * 0.34) }
-                    Divider()
+                    Divider().ignoresSafeArea(edges: .bottom)   // as far down as the hours beside it
                     timeline
                 }
             }
@@ -309,7 +309,8 @@ struct TaskList: View {
                         .accessibilityIdentifier("add")
                     if width != .compact || newTitle.isEmpty {   // on a phone the text gets the whole line
                         Button { board.cheatsheet = true } label: {
-                            Image(systemName: "questionmark.circle").foregroundStyle(.secondary).frame(width: 40, height: 40).contentShape(.rect)
+                            Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                                .padding(.trailing, 10).frame(width: 40, height: 40, alignment: .trailing).contentShape(.rect)   // ends 14 pt from the edge
                         }
                         .buttonStyle(.plain).padding(.trailing, 4)
                         .accessibilityLabel("Cheatsheet").accessibilityIdentifier("help")
@@ -342,8 +343,8 @@ struct TaskList: View {
                 let archive = board.archive
                 if !archive.isEmpty {
                     Button { archiveOpen.toggle() } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: archiveOpen ? "chevron.down" : "chevron.right")
+                        HStack(spacing: 6) {
+                            chevron(open: archiveOpen)
                             Text("Archive  \(archive.count)")
                         }
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -445,7 +446,7 @@ struct TaskList: View {
                         board.add(sectionTask, section: h.id); sectionTask = ""; addingInside = true
                     }
                     .accessibilityIdentifier("addTo.\(h.id)")
-                Button { addingTo = nil } label: { Image(systemName: "xmark").font(.caption).frame(width: 36, height: 36).contentShape(.rect) }
+                Button { addingTo = nil } label: { Image(systemName: "xmark").font(.caption).padding(.trailing, 6).frame(width: 36, height: 36, alignment: .trailing).contentShape(.rect) }
                     .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Close")
             }
             .padding(.leading, 34).padding(.trailing, 8)
@@ -453,11 +454,15 @@ struct TaskList: View {
         }
     }
 
+    private func chevron(open: Bool) -> some View {
+        Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption2).frame(width: 14, alignment: .leading)
+    }
+
     private func header(_ h: TaskItem, _ items: [TaskItem]) -> some View {
         let shut = isCollapsed(h.id)
         return tracked(HStack(spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: shut ? "chevron.right" : "chevron.down").font(.caption2).frame(width: 14)
+                chevron(open: !shut)
                 Text(h.title).font(.subheadline.weight(.semibold)).lineLimit(1).layoutPriority(1)
                 // The minutes only where there is room: on a phone they cut the name short.
                 Text(width == .compact ? "\(items.count)" : "\(items.count) · \(span(items.reduce(0) { $0 + $1.minutes }))")
@@ -486,7 +491,7 @@ struct TaskList: View {
                 Button("Add a task") { openAdd(h.id) }
                 Button("Rename") { name = h.title; naming = h.id }
                 Button("Delete section", role: .destructive) { board.delete(h.id) }
-            } label: { Image(systemName: "ellipsis").frame(width: 36, height: 36).contentShape(.rect) }
+            } label: { Image(systemName: "ellipsis").padding(.trailing, 6).frame(width: 36, height: 36, alignment: .trailing).contentShape(.rect) }
                 .accessibilityLabel("Section options").accessibilityIdentifier("sectionMenu.\(h.id)")
         }
         .padding(.leading, 14).padding(.trailing, 8).padding(.top, 8)
@@ -508,14 +513,20 @@ struct TaskList: View {
         }
     }
 
+    private let rowPad: CGFloat = 5   // above and below a row's words, one line or more
+
     private func row(_ t: TaskItem) -> some View {
         let ticking = board.ticking(t.id), done = ticking || t.doneAt != nil   // while ticking, `t` still reads as open
         let v = HStack(alignment: .top, spacing: 0) {   // the circle stays put when the row grows
             Button { board.toggleDone(t.id) } label: {
-                Image(systemName: ticking ? "circle.fill" : done ? "checkmark.circle.fill" : "circle")
-                    .font(.title3).foregroundStyle(done ? Color.accentColor : .secondary)
-                    .overlay { Tick(on: ticking).font(.caption2.weight(.bold)) }
-                    .frame(width: 44, height: 44)
+                Text(" ").font(.subheadline).frame(width: 20)   // as high as the title's first line: the circle sits in its middle
+                    .overlay {
+                        Image(systemName: ticking ? "circle.fill" : done ? "checkmark.circle.fill" : "circle")
+                            .font(.title3).foregroundStyle(done ? Color.accentColor : .secondary).fixedSize()
+                            .overlay { Tick(on: ticking).font(.caption2.weight(.bold)) }
+                    }
+                    .padding(.leading, 14).padding(.top, rowPad)
+                    .frame(width: 44, height: 44, alignment: .topLeading).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("done.\(t.id)")
@@ -534,7 +545,7 @@ struct TaskList: View {
         if board.editing == t.id {
             // No row gestures while typing: the hold-drag would take the clicks that move the cursor.
             VStack(alignment: .leading, spacing: 2) { TitleField(board: board, id: t.id, title: t.title); details(t) }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.vertical, rowPad).frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).font(.subheadline).strikethrough(t.doneAt != nil)
@@ -542,7 +553,7 @@ struct TaskList: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("board")) } action: { drag.titleFrames[t.id] = $0 }
                 details(t)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.vertical, rowPad).frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
             .contentShape(.rect)
             .onTapGesture(coordinateSpace: .named("board")) { tapped(t, at: $0) }
             .gesture(HoldDrag(delay: delay,

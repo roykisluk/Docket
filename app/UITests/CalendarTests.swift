@@ -1,7 +1,7 @@
 import XCTest
 
-/// Background calendars on the simulator: the app itself adds one event 11:00-12:00 today (`-testEvent`, a
-/// simulator-only Debug flag), then the test checks it is drawn and that drops still land through it.
+/// Background calendars on the simulator: the app itself adds an event 11:00-12:00 today and tomorrow (`-testEvent`,
+/// a simulator-only Debug flag), then the test checks it is drawn and that drops still land through it.
 final class CalendarTests: XCTestCase {
     var app: XCUIApplication!
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -18,7 +18,9 @@ final class CalendarTests: XCTestCase {
         app.launch()
         let button = springboard.alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", answer)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10), "no calendar prompt")
-        button.tap()
+        // A tap while the prompt is still sliding in is lost on a busy simulator: tap until it is gone.
+        for _ in 0..<5 where button.exists { button.tap(); _ = button.waitForNonExistence(timeout: 2) }
+        XCTAssertFalse(button.exists, "calendar prompt still open")
         XCTAssertTrue(app.staticTexts["probe"].waitForExistence(timeout: 10))
         sleep(1)
     }
@@ -60,5 +62,23 @@ final class CalendarTests: XCTestCase {
         XCTAssertFalse(el("bg.Docket test event").exists)
         drag(centre(el("task.d02")), to: slot(11, 15))
         XCTAssertEqual(state()["d02"], "11:15/15")
+    }
+
+    /// After a swipe to another day its column stands beside the hour labels, in the grid and in the all-day row. With
+    /// calendars on: their events arrive while the days slide in, which once left one of the two 68 pt to the side.
+    func testSwipeEndsWithTheColumnInPlace() {
+        launch(answer: "Allow Full Access")
+        XCTAssertTrue(el("bg.Docket test event").waitForExistence(timeout: 10))
+        let x = el("hour.12").frame.maxX + 8
+        for i in 0..<8 {
+            // Away with the button, back to today with a swipe: forward and backward in turn.
+            app.buttons[i % 2 == 0 ? "Back" : "Forward"].firstMatch.tap()
+            sleep(1)
+            if i % 2 == 0 { el("timeline").swipeLeft() } else { el("timeline").swipeRight() }
+            XCTAssertTrue(el("block.d12").waitForExistence(timeout: 5), "swipe \(i)")
+            sleep(1)
+            XCTAssertEqual(el("block.d12").frame.minX, x, accuracy: 3, "grid, swipe \(i)")
+            XCTAssertEqual(el("chip.d13").frame.minX, x, accuracy: 3, "all-day row, swipe \(i)")
+        }
     }
 }

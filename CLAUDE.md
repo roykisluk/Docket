@@ -92,3 +92,10 @@ App
 - A `tasks.json` that cannot be read is moved aside (`tasks.damaged-….json`, kept 30 days, at most 5) before anything is saved.
 - In an `.xcconfig`, `//` starts a comment: that is why `DOCKET_HOST` has no `https://`.
 - Xcode's build tools may open the project with a connected iPhone or iPad as the destination: choose it yourself first.
+- 2026-12-25: after a swipe to another day the grid or the all-day row stayed 68 pt to the right of its hours. The swipe set
+  `swipeDX` to 30% of the width and then to 0 `withAnimation`; when the new day's calendar events redrew the views in between, one
+  of the two missed the second write. The slide is now a keyframe animation (`DaySlide`) that ends at 0. It only
+  shows with calendar events on neighbouring days, so the test event is on today and tomorrow.
+- 2026-12-25: `CalendarTests` failed once in a parallel run, "test event not found". The recording showed the calendar prompt still
+  open: the test tapped Allow 0.4 s after iOS began to show it, and a busy simulator lost the tap. The test now taps until the
+  prompt is gone. A failed UI test's recording and system log: `xcrun xcresulttool export attachments` (or `diagnostics`) `--path …`.

@@ -41,7 +41,7 @@ struct Timeline: View {
                     blocks
                     landing
                 }
-                .offset(x: drag.swipeDX)
+                .modifier(DaySlide(drag: drag))
             }
             .frame(maxWidth: .infinity, minHeight: drag.topPad * 2 + grid.y(minutes: DayGrid.dayMinutes), alignment: .topLeading)
             .contentShape(.rect)
@@ -82,8 +82,7 @@ struct Timeline: View {
         }
         let forward = abs(speed) > 600 ? speed < 0 : dx < 0   // a flick goes the way it was flicked
         board.shift(days: forward ? board.days : -board.days)
-        drag.swipeDX = forward ? width * 0.3 : -width * 0.3
-        withAnimation(.snappy(duration: 0.22)) { drag.swipeDX = 0 }
+        drag.slideIn(from: forward ? width * 0.3 : -width * 0.3)
     }
 
     private var hours: some View {
@@ -224,6 +223,19 @@ struct Timeline: View {
     }
 }
 
+/// The days under a sideways swipe: they follow the finger, then the new days slide in and rest at 0. The slide is a
+/// keyframe animation, not `swipeDX` set to the side and then to 0 `withAnimation`: a view could miss that second write.
+private struct DaySlide: ViewModifier {
+    let drag: DragController
+    func body(content: Content) -> some View {
+        let dx = drag.swipeDX, from = drag.slideFrom
+        content.keyframeAnimator(initialValue: CGFloat(0), trigger: drag.slides) { $0.offset(x: dx + $1) } keyframes: { _ in
+            MoveKeyframe(from)
+            LinearKeyframe(0, duration: 0.22, timingCurve: .easeOut)   // a spring would stop 0.3 pt short
+        }
+    }
+}
+
 /// Above the timeline: per shown day, its date (3 days, Week) and its tasks dated with no time, as chips. A drop
 /// here dates a task to that day; a chip drags to a time, to another day, or back to the list.
 struct AllDayRow: View {
@@ -260,7 +272,7 @@ struct AllDayRow: View {
                 .onTapGesture { board.tapAllDay(i) }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("allDay.\(i)")
-                .offset(x: drag.swipeDX)
+                .modifier(DaySlide(drag: drag))
             }
             Spacer(minLength: 0)
         }
