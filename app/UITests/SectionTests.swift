@@ -61,6 +61,17 @@ final class SectionTests: XCTestCase {
         XCTAssertEqual(order[4], "d03")                 // the new task sits between the header and d03
     }
 
+    /// "@home" in the add box puts the task right under the section Home; the chip shows the section's own title.
+    func testAddToASectionByName() {
+        el("add").tap(); el("add").typeText("call the bank @home")
+        XCTAssertTrue(el("cues").waitForExistence(timeout: 3))
+        XCTAssertTrue(el("cues").label.contains("@Home"), el("cues").label)
+        el("add").typeText("\n")
+        sleep(1)
+        XCTAssertEqual(order.count, 11)
+        XCTAssertEqual(order.firstIndex(of: "d05"), order.firstIndex(of: "s2")! + 2, "\(order)")   // the new one is between them
+    }
+
     /// Two selected rows move together, in list order.
     func testDragSeveral() {
         el("pick").tap()

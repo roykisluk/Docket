@@ -251,23 +251,24 @@ import DocketCore
         store.change(id, ["deleted": .number(1)]); selection.remove(id)
         did(section ? "Section deleted" : "Deleted")
     }
-    /// The add box: cues ("tmrw 9 30m #paper @research") set the day, time, length, tags and category, as on the
-    /// web page. A dated task leaves the timeline where it is and says where it went, with Undo. `section`: goes right
-    /// under that header, else to the top of the list.
+    /// The add box: cues ("tmrw 9 30m #paper @research") set the day, time, length, tags and section. A dated task leaves
+    /// the timeline where it is and says where it went, with Undo. It goes right under the section `@` names, else under
+    /// the header `section`, else to the top of the list. An `@` no section answers to stays a category, as on the web page.
     func add(_ text: String, section: String? = nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         let r = CueParser.parse(t, now: now)
         let start: JSONValue = r.start.map { .string($0.formatted(.iso8601)) } ?? r.date.map { .string(TaskItem.dayString($0)) } ?? .null
         let id = UUID().uuidString.lowercased(), full = r.title.isEmpty ? t : r.title, title = fit(full)
-        var batch = section.map { ListGroups.move([id], after: $0, in: store.tasks) } ?? [id: ["pos": .number(ListGroups.topPos(store.tasks))]]
+        let named = r.category.flatMap { ListGroups.header(named: $0, in: store.tasks) }
+        var batch = (named?.id ?? section).map { ListGroups.move([id], after: $0, in: store.tasks) } ?? [id: ["pos": .number(ListGroups.topPos(store.tasks))]]
         batch[id, default: [:]].merge(["title": .string(title), "tags": .strings(r.tags),
-                                       "category": .of(r.category), "minutes": .number(Double(r.minutes ?? 30)),
+                                       "category": .of(named == nil ? r.category : nil), "minutes": .number(Double(r.minutes ?? 30)),
                                        "start": start]) { $1 }
         store.change(batch)
-        if title == full, let d = r.start ?? r.date {   // a cut title has its own toast
-            did("Added · " + d.formatted(.dateTime.weekday(.abbreviated).day()) + (r.time.map { " " + clock($0.h * 60 + $0.m) } ?? ""))
-        }
+        let day = (r.start ?? r.date).map { $0.formatted(.dateTime.weekday(.abbreviated).day()) + (r.time.map { " " + clock($0.h * 60 + $0.m) } ?? "") }
+        let to = [named?.title, day].compactMap { $0 }
+        if title == full, !to.isEmpty { did((["Added"] + to).joined(separator: " · ")) }   // a cut title has its own toast
     }
     /// A new section at the end of the backlog. (No `minutes`: the server refuses 0.)
     func addSection(_ name: String) {

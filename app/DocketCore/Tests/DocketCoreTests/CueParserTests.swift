@@ -54,7 +54,7 @@ struct CueParserTests {
             ("fri 9-12", "Friday, 9:00 to 12:00", "18/12 9:00", 180, [], nil),
             ("45m", "45 minutes long. Also: 1.5h", nil, 45, [], nil),
             ("#paper", "Tag", nil, nil, ["paper"], nil),
-            ("@research", "Category", nil, nil, [], "research"),
+            ("@research", "Under the section Research", nil, nil, [], "research"),
         ]
         #expect(CueParser.examples.map { [$0.cue, $0.meaning] } == lines.map { [$0.0, $0.1] })
         for (cue, _, when, minutes, tags, category) in lines {

@@ -392,7 +392,8 @@ struct TaskList: View {
             d.formatted(.dateTime.weekday(.abbreviated).day()) + (r.time.map { " " + clock($0.h * 60 + $0.m) } ?? "")
         }
         let chips = [when.map { ($0, Color.accentColor) }, r.minutes.map { (span($0), Color.secondary) }].compactMap { $0 }
-            + r.tags.map { ("#" + $0, hue("#" + $0)) } + (r.category.map { [("@" + $0, hue("@" + $0))] } ?? [])
+            + r.tags.map { ("#" + $0, hue("#" + $0)) }
+            + (r.category.map { [("@" + (ListGroups.header(named: $0, in: board.store.tasks)?.title ?? $0), hue("@" + $0))] } ?? [])
         if !chips.isEmpty {
             // One line that scrolls sideways: in the phone's narrow list a squeezed chip wrapped letter by letter.
             ScrollView(.horizontal, showsIndicators: false) {

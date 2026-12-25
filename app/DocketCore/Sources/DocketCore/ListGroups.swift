@@ -21,6 +21,14 @@ public enum ListGroups {
         return out
     }
 
+    /// The section `@name` in the add box means: the first with that title, whatever the case, spaces and signs
+    /// ("@home-office" is "Home Office": a cue is one word).
+    public static func header(named name: String, in tasks: some Collection<TaskItem>) -> TaskItem? {
+        func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let want = key(name)
+        return want.isEmpty ? nil : backlog(tasks).lazy.compactMap(\.header).first { key($0.title) == want }
+    }
+
     /// Every done task, timed ones too, newest first.
     public static func archive(_ tasks: some Collection<TaskItem>) -> [TaskItem] {
         live(tasks).filter { !$0.isSection && $0.doneAt != nil }.sorted { ($0.doneAt!, $0.id) > ($1.doneAt!, $1.id) }

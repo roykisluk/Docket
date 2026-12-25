@@ -35,7 +35,7 @@ public enum CueParser {
         ("fri 9-12", "Friday, 9:00 to 12:00"),
         ("45m", "45 minutes long. Also: 1.5h"),
         ("#paper", "Tag"),
-        ("@research", "Category"),
+        ("@research", "Under the section Research"),
     ]
 
     nonisolated(unsafe) private static let dayWord = /^(?i)(today|tod|tmrw|tmr|tomorrow|sun(day)?|mon(day)?|tue(s|sday)?|wed(nesday)?|thu(r|rs|rsday)?|fri(day)?|sat(urday)?)$/

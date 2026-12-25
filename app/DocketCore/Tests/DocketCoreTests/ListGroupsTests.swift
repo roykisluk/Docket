@@ -20,6 +20,17 @@ struct ListGroupsTests {
         #expect(ListGroups.backlog([TaskItem(id: "s", title: "S", kind: "section")]).map { $0.items.count } == [0, 0])
     }
 
+    @Test func sectionByName() {
+        let rows = [TaskItem(id: "p", title: "Paper", pos: 1, kind: "section"),
+                    TaskItem(id: "h", title: "Home Office", pos: 2, kind: "section"),
+                    TaskItem(id: "b", title: "בית", pos: 3, kind: "section"),
+                    TaskItem(id: "x", title: "Old", pos: 4, deleted: true, kind: "section"),
+                    TaskItem(id: "t", title: "Task", pos: 5)]
+        func at(_ name: String) -> String? { ListGroups.header(named: name, in: rows)?.id }
+        #expect([at("paper"), at("PAPER"), at("home-office"), at("homeoffice"), at("בית")] == ["p", "p", "h", "h", "b"])
+        #expect([at("old"), at("task"), at("pap"), at("-")] == [nil, nil, nil, nil])
+    }
+
     @Test func archiveNewestFirstTimedToo() {
         let rows = [TaskItem(id: "a", title: "a", doneAt: 1), TaskItem(id: "b", title: "b", doneAt: 3, start: "2026-12-17T07:00:00Z"),
                     TaskItem(id: "c", title: "c"), TaskItem(id: "d", title: "d", doneAt: 2, deleted: true)]

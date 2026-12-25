@@ -5,7 +5,7 @@ on the Mac, iPhone and iPad, and as a web page. You host it yourself: a small se
 your tasks, and every device syncs with it.
 
 - **Type tasks as you think of them.** `write intro tmrw 9 30m #paper @research` is a task called "write intro",
-  tomorrow at 9:00, 30 minutes, with a tag and a category. The `?` button in the apps lists all the cues.
+  tomorrow at 9:00, 30 minutes, tagged and, in the apps, under the section Research if there is one. The `?` button in the apps lists all the cues.
 - **Drag, stretch, move.** 15-minute steps; day, 3-day and week views; drop several tasks at once.
 - **Sections** in the list, notes with **bold** and lists, an archive of what is done. A block that ended without being
   ticked goes back to the list the next day.
