@@ -30,6 +30,18 @@ struct GridTests {
         #expect(g.start(end: 120, top: -30) == 0)      // never before midnight
     }
 
+    @Test func markedWindow() {
+        func w(_ a: Double, _ b: Double) -> [Int] { let r = g.window(from: a, to: b); return [r.start, r.minutes] }
+        #expect(w(603, 652) == [600, 45])       // down
+        #expect(w(657, 598) == [600, 60])       // up: 11:00 is the end
+        #expect(w(604, 604) == [600, 15])       // no movement: the quarter hour under the finger
+        #expect(w(611, 611) == [600, 15])
+        #expect(w(1410, 1600) == [1410, 30])    // never past midnight, either way
+        #expect(w(30, -80) == [0, 30])
+        #expect(w(3, -20) == [0, 15])
+        #expect(w(1439, 1500) == [1425, 15])
+    }
+
     @Test func zoomStaysInRange() {
         #expect(g.zoomed(2).hourHeight == 120)
         #expect(g.zoomed(10).hourHeight == DayGrid.hourHeights.upperBound)

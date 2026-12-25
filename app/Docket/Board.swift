@@ -9,7 +9,12 @@ import DocketCore
     let calendars = Calendars()
     /// The selected tasks. One: the bar with its title and notes. Several (⌘ or Shift+click, or the list's select
     /// button): a bar for all of them, and a drag of one brings the rest.
-    var selection: Set<String> = [] { didSet { if let e = editing, !selection.contains(e) { editing = nil } } }
+    var selection: Set<String> = [] {
+        didSet {
+            if let e = editing, !selection.contains(e) { editing = nil }
+            if draft != nil, !selection.isEmpty { UIResponder.endTyping() }   // a tap elsewhere, for the draft
+        }
+    }
     /// The one selected task (nil: none, or several).
     var selected: String? {
         get { selection.count == 1 ? selection.first : nil }
@@ -18,6 +23,10 @@ import DocketCore
     private var anchor: String?   // where a Shift+click range starts
     var picking = false           // the list's select button: a tap adds or removes a task (no keyboard needed)
     var editing: String?          // the row whose title is being typed in
+    /// A new block whose title is still being typed on the timeline. Nothing is saved until Return (see `closeDraft`).
+    struct Draft: Equatable { var day: Date, start: Int, minutes = 30 }
+    var draft: Draft?
+    static let draftID = "draft"  // its id for `TitleField` and `DragController`
     var day: Date          // the first day the timeline shows
     var days = 1           // columns: 1, 3 or 7 days from `day` (set by the view picker)
     var focusAdd = 0       // ⌘N: bumped to put the cursor in the add box
@@ -206,12 +215,12 @@ import DocketCore
         store.change(id, ["start": .null, "pos": .number(ListGroups.topPos(store.tasks))]); did("Back in the list")
     }
     /// Rows (a section header with its tasks, or the selected rows) or a block dropped in the list right after the
-    /// backlog row `after` (nil: the top). A block leaves the timeline.
+    /// backlog row `after` (nil: the top). A block leaves the timeline, a done task is open again: one change, one Undo.
     func drop(_ ids: [String], after: String?) {
-        let ts = ids.compactMap(task), placed = ts.filter { $0.start != nil }
-        guard !ts.isEmpty, ts.allSatisfy({ $0.doneAt == nil }) else { return }
+        let ts = ids.compactMap(task), placed = ts.filter { $0.start != nil || $0.doneAt != nil }
+        guard !ts.isEmpty else { return }
         var batch = ListGroups.move(ids, after: after, in: store.tasks)
-        for t in placed { batch[t.id, default: [:]]["start"] = .null }
+        for t in placed { batch[t.id, default: [:]].merge(["start": .null, "done_at": .null]) { $1 } }
         let moved = store.tasks.map { $0.applying(batch[$0.id] ?? [:]) }
         guard !batch.isEmpty, !placed.isEmpty || ListGroups.order(moved).map(\.id) != ListGroups.order(store.tasks).map(\.id) else { return }
         store.change(batch)
@@ -254,21 +263,32 @@ import DocketCore
     /// The add box: cues ("tmrw 9 30m #paper @research") set the day, time, length, tags and section. A dated task leaves
     /// the timeline where it is and says where it went, with Undo. It goes right under the section `@` names, else under
     /// the header `section`, else to the top of the list. An `@` no section answers to stays a category, as on the web page.
-    func add(_ text: String, section: String? = nil) {
+    /// With a `slot` (a draft on the timeline) the day and time are the slot's; a length typed in the title wins over its length.
+    func add(_ text: String, section: String? = nil, slot: Draft? = nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         let r = CueParser.parse(t, now: now)
-        let start: JSONValue = r.start.map { .string($0.formatted(.iso8601)) } ?? r.date.map { .string(TaskItem.dayString($0)) } ?? .null
+        let minutes = r.minutes ?? slot?.minutes ?? 30, at = slot.map { min($0.start, DayGrid.dayMinutes - minutes) }
+        let start: JSONValue = slot.map { .string(TaskItem.timedStart(day: $0.day, minutes: at!)) } ?? r.start.map { .string($0.formatted(.iso8601)) } ?? r.date.map { .string(TaskItem.dayString($0)) } ?? .null
         let id = UUID().uuidString.lowercased(), full = r.title.isEmpty ? t : r.title, title = fit(full)
         let named = r.category.flatMap { ListGroups.header(named: $0, in: store.tasks) }
         var batch = (named?.id ?? section).map { ListGroups.move([id], after: $0, in: store.tasks) } ?? [id: ["pos": .number(ListGroups.topPos(store.tasks))]]
         batch[id, default: [:]].merge(["title": .string(title), "tags": .strings(r.tags),
-                                       "category": .of(named == nil ? r.category : nil), "minutes": .number(Double(r.minutes ?? 30)),
+                                       "category": .of(named == nil ? r.category : nil), "minutes": .number(Double(minutes)),
                                        "start": start]) { $1 }
         store.change(batch)
-        let day = (r.start ?? r.date).map { $0.formatted(.dateTime.weekday(.abbreviated).day()) + (r.time.map { " " + clock($0.h * 60 + $0.m) } ?? "") }
+        let day = (slot?.day ?? r.start ?? r.date).map {
+            dayName($0, now: now) + ((at ?? r.time.map { $0.h * 60 + $0.m }).map { " " + clock($0) } ?? "")
+        }
         let to = [named?.title, day].compactMap { $0 }
         if title == full, !to.isEmpty { did((["Added"] + to).joined(separator: " · ")) }   // a cut title has its own toast
+    }
+    /// Return in the draft's title saves it; an empty one leaves nothing behind. Typing that ends any other way keeps the
+    /// words where they are: the next tap on empty space drops them (`tapAway`).
+    func closeDraft(_ text: String, entered: Bool) {
+        guard let d = draft else { return }
+        if entered || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = nil }
+        if entered { add(text, slot: d) }
     }
     /// A new section at the end of the backlog. (No `minutes`: the server refuses 0.)
     func addSection(_ name: String) {
@@ -279,8 +299,26 @@ import DocketCore
     }
     func shift(days: Int) { day = Calendar.current.date(byAdding: .day, value: days, to: day)! }
 
-    /// One tap on a time in column `column`: places the selected task there.
+    /// A tap on empty space ends the typing: SwiftUI leaves the keyboard open by itself. True: that was all this tap does.
+    /// (Not on the Mac: no keyboard is in the way there, so the click goes on to what it is for.) A draft that is not typed in
+    /// any more goes; an empty one goes when its typing ends.
+    @discardableResult func tapAway() -> Bool {
+        let typing = UIResponder.endTyping()
+        if draft != nil {
+            if !typing { draft = nil }
+            return true
+        }
+        return typing && !ProcessInfo.processInfo.isMacCatalystApp
+    }
+
+    /// One tap on a time in column `column`: opens a new block there (not on a calendar event), or places the selected task.
     func tapSlot(_ minutes: Int, column: Int = 0) {
+        if tapAway() { return }
+        if selection.isEmpty {
+            let d = shown[min(column, days - 1)]
+            guard !Background.timed(background, on: d).contains(where: { $0.start < minutes + 15 && minutes < $0.end }) else { return }
+            draft = Draft(day: d, start: min(minutes, DayGrid.dayMinutes - 30)); return
+        }
         guard Self.tapPlace else { selected = nil; return }
         guard let id = selected, let t = task(id), !t.isSection else { return }
         place([id], at: min(minutes, DayGrid.dayMinutes - t.minutes), on: shown[min(column, days - 1)])
@@ -288,6 +326,7 @@ import DocketCore
     }
     /// One tap on a day's all-day row: dates the selected task to that day.
     func tapAllDay(_ column: Int) {
+        if tapAway() { return }
         guard Self.tapPlace else { selected = nil; return }
         guard let id = selected, let t = task(id), !t.isSection else { return }
         setDay([id], shown[min(column, days - 1)])
@@ -320,6 +359,18 @@ import DocketCore
     }
 }
 
+extension UIResponder {
+    private static weak var first: UIResponder?
+    @objc private func noteFirst() { UIResponder.first = self }
+
+    /// Closes the text field being typed in, whichever view it is in. False: there was none.
+    @discardableResult static func endTyping() -> Bool {
+        first = nil
+        UIApplication.shared.sendAction(#selector(noteFirst), to: nil, from: nil, for: nil)   // nil: the first responder gets it
+        return first is UITextInput && first!.resignFirstResponder()
+    }
+}
+
 /// Eight hues, each as a dark shade (4.5:1 or better against white, both ways) and a light shade (the same
 /// against a dark background). Red is left out: it means a missed block.
 private let palette = [("#1F5FBF", "#8AB4FF"), ("#1E7A3C", "#6FD38E"), ("#B34700", "#FFA866"), ("#7B3FB5", "#C9A2F2"),
@@ -342,6 +393,11 @@ func fill(_ t: TaskItem) -> Color { shades(label(t)).map { Color(hex: $0.0) } ??
 
 func label(_ t: TaskItem) -> String { t.category.map { "@" + $0 } ?? t.tags.first.map { "#" + $0 } ?? "" }
 
+/// "Fri 18"; with its month when that is not this one: "Fri 8 Jan".
+func dayName(_ d: Date, now: Date) -> String {
+    let near = Calendar.current.isDate(d, equalTo: now, toGranularity: .month), f = Date.FormatStyle.dateTime.weekday(.abbreviated).day()
+    return d.formatted(near ? f : f.month(.abbreviated))
+}
 func clock(_ minutes: Int) -> String { String(format: "%02d:%02d", minutes / 60, minutes % 60) }
 
 /// "45m", "2h", "1h 30m".

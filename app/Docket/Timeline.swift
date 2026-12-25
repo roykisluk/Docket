@@ -32,6 +32,7 @@ struct Timeline: View {
         ScrollView(.vertical) {
             ZStack(alignment: .topLeading) {
                 hours
+                empty
                 // The days follow a sideways swipe; the hour labels stay.
                 ZStack(alignment: .topLeading) {
                     offHours
@@ -40,18 +41,16 @@ struct Timeline: View {
                     nowLine
                     blocks
                     landing
+                    draft
                 }
                 .modifier(DaySlide(drag: drag))
             }
             .frame(maxWidth: .infinity, minHeight: drag.topPad * 2 + grid.y(minutes: DayGrid.dayMinutes), alignment: .topLeading)
             .contentShape(.rect)
-            .onTapGesture(coordinateSpace: .local) { p in
-                board.tapSlot(grid.start(top: p.y - drag.topPad - grid.hourHeight / 8, minutes: 15),
-                              column: DayGrid.column(x: p.x - gutter, width: width - gutter - 6, days: board.days))
-            }
             // Pinch to zoom the hours, around the fingers.
             .simultaneousGesture(MagnifyGesture()
                 .onChanged { v in
+                    if drag.drag?.kind == .mark { drag.end(cancelled: true, board: board) }   // the first finger held still before the second came
                     if pinch == nil {
                         let y = v.startLocation.y   // content space: 0 is the top of the scroll content
                         pinch = (grid, grid.minutes(y: y - drag.topPad), y - drag.offsetY)
@@ -85,6 +84,22 @@ struct Timeline: View {
         drag.slideIn(from: forward ? width * 0.3 : -width * 0.3)
     }
 
+    /// The grid itself, under the blocks, so a press on a block never reaches it: a tap adds a task at that time (or places
+    /// the selected one), a hold and drag (pointer: a drag) marks the window of a new one.
+    private var empty: some View {
+        Color.clear.frame(height: drag.topPad * 2 + grid.y(minutes: DayGrid.dayMinutes)).contentShape(.rect)
+            .onTapGesture(coordinateSpace: .named("board")) { tapped($0) }
+            .gesture(HoldDrag(delay: delay,
+                              began: { drag.begin(Board.draftID, .mark, at: $0, board: board) },
+                              moved: { drag.update($0, board: board, keys: $1) },
+                              ended: { drag.end(cancelled: $0, board: board) },
+                              clicked: { p, _ in tapped(p) }))
+    }
+
+    private func tapped(_ p: CGPoint) {
+        board.tapSlot(grid.start(top: drag.contentY(p) - grid.hourHeight / 8, minutes: 15), column: drag.column(p.x, days: board.days))
+    }
+
     private var hours: some View {
         ForEach(0...24, id: \.self) { h in
             HStack(spacing: 6) {
@@ -113,6 +128,7 @@ struct Timeline: View {
         ForEach(1..<max(board.days, 1), id: \.self) { i in
             Rectangle().fill(.separator).frame(width: 0.5, height: grid.y(minutes: DayGrid.dayMinutes))
                 .offset(x: x(i) - 1, y: drag.topPad)
+                .allowsHitTesting(false)
         }
     }
 
@@ -198,28 +214,61 @@ struct Timeline: View {
     }
 
     /// Column, start and length of the landing outline: a plain drop keeps the task's length, a fill takes the stretch.
-    private static func outline(_ l: DragController.Landing?, _ t: TaskItem) -> (Int, Int, Int)? {
+    private static func outline(_ l: DragController.Landing?, _ t: TaskItem?) -> (Int, Int, Int)? {
         switch l {
-        case .slot(let i, let m): (i, m, t.minutes)
+        case .slot(let i, let m): (i, m, t?.minutes ?? 30)
         case .fill(let i, let s, let m): (i, s, m)
         default: nil
         }
     }
 
-    /// Dashed outline with the time where the dragged task would land.
+    /// Dashed outline with the time where the dragged task would land; a window being marked is filled and shows its end too.
     @ViewBuilder private var landing: some View {
-        if let d = drag.drag, let t = board.task(d.id), let (i, m, len) = Self.outline(d.landing, t) {
+        if let d = drag.drag, let (i, m, len) = Self.outline(d.landing, board.task(d.id)) {
+            let new = d.kind == .mark, color = board.task(d.id).map { hue($0) } ?? Color.accentColor
             RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                .foregroundStyle(hue(t))
+                .foregroundStyle(color)
+                .background(color.opacity(new ? 0.15 : 0), in: .rect(cornerRadius: 6))
                 .overlay(alignment: .topLeading) {
-                    Text(clock(m)).font(.caption.weight(.semibold).monospacedDigit()).padding(4)
+                    Text(new ? "\(clock(m))–\(clock(m + len))" : clock(m)).font(.caption.weight(.semibold).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.6).padding(new ? 2 : 4)
                         .accessibilityIdentifier("landing")
                 }
                 .frame(width: cw, height: grid.y(minutes: len))
                 .offset(x: x(i), y: drag.topPad + grid.y(minutes: m))
                 .allowsHitTesting(false)
         }
+    }
+
+    @ViewBuilder private var draft: some View {
+        if let d = board.draft, let i = board.shown.firstIndex(where: { Calendar.current.isDate($0, inSameDayAs: d.day) }) {
+            let w = max(cw - 2, min(150, width - gutter - 8))
+            DraftView(board: board, slot: d, height: grid.y(minutes: d.minutes) - 2)
+                .frame(width: w)
+                .offset(x: min(x(i), x(board.days) - w), y: drag.topPad + grid.y(minutes: d.start) + 1)
+        }
+    }
+}
+
+/// The new block's title, open for typing at its time. As wide as its day, but never too narrow to type in.
+private struct DraftView: View {
+    let board: Board, slot: Board.Draft, height: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text((board.days > 1 ? slot.day.formatted(.dateTime.weekday(.abbreviated).day()) + "  " : "")
+                 + "\(clock(slot.start))–\(clock(slot.start + slot.minutes))")
+                .font(.caption2.monospacedDigit()).accessibilityIdentifier("draftTime")
+            TitleField(board: board, id: Board.draftID, title: "")   // last: the grid scrolls just this far above the keyboard
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+        .background(Color(hex: "#3B6E8F"), in: .rect(cornerRadius: 6))   // a block with no label
+        .foregroundStyle(.white).tint(.white)
+        .contentShape(.rect)
+        .onTapGesture {}   // beside its words: not a tap on the empty grid
+        .background { Button("Cancel") { board.draft = nil }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
 

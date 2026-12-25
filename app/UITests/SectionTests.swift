@@ -88,6 +88,70 @@ final class SectionTests: XCTestCase {
         XCTAssertEqual(Array(order.prefix(3)), ["d01", "d02", "d12"])
     }
 
+    /// Done or not, anything can go back to the list: it is open again, has no time, and stands where it was dropped.
+    /// One Undo brings time and done state back together.
+    func testDoneBlockBackToASectionThenUndo() {
+        el("block.d12").tap()
+        app.buttons["Done"].firstMatch.tap()
+        sleep(1)
+        XCTAssertEqual(state()["d12"], "15:00/60")
+        XCTAssertTrue(done("d12"))
+        let h = el("section.s2")
+        drag(el("block.d12"), to: point(h, dy: h.frame.height + 4))          // under the "Home" header
+        XCTAssertEqual(state()["d12"], "-")
+        XCTAssertFalse(done("d12"))
+        XCTAssertEqual(order.firstIndex(of: "d12"), order.firstIndex(of: "s2")! + 1, "\(order)")
+        el("undo").tap()
+        sleep(1)
+        XCTAssertEqual(state()["d12"], "15:00/60")
+        XCTAssertTrue(done("d12"))
+        XCTAssertFalse(order.contains("d12"))
+        let row = el("task.d02")
+        drag(el("block.d12"), to: point(row, dy: row.frame.height - 4))      // the backlog
+        XCTAssertEqual(Array(order.prefix(3)), ["d01", "d02", "d12"])
+    }
+
+    func testOpenBlockIntoASection() {
+        let h = el("section.s1")
+        drag(el("block.d12"), to: point(h, dy: h.frame.height + 4))
+        XCTAssertEqual(state()["d12"], "-")
+        XCTAssertEqual(order.firstIndex(of: "d12"), order.firstIndex(of: "s1")! + 1, "\(order)")
+    }
+
+    /// The all-day row's task, done.
+    func testDoneAllDayTaskBackToTheList() {
+        el("chip.d13").tap()
+        app.buttons["Done"].firstMatch.tap()
+        sleep(1)
+        let row = el("task.d02")
+        drag(el("chip.d13"), to: point(row, dy: row.frame.height - 4))
+        XCTAssertEqual(Array(order.prefix(3)), ["d01", "d02", "d13"])
+        XCTAssertFalse(done("d13"))
+    }
+
+    /// An archived row goes back up; let go over the archive itself it stays done.
+    func testArchivedRowBackToTheList() {
+        app.terminate()
+        app.launchArguments += ["-archiveOpen", "YES", "-collapsed", "s2"]
+        app.launch()
+        XCTAssertTrue(el("done.d02").waitForExistence(timeout: 10))
+        el("done.d02").tap(); el("done.d03").tap()
+        sleep(2)
+        XCTAssertFalse(order.contains("d02") || order.contains("d03"))
+        let other = el("task.d03")
+        drag(el("task.d02"), to: point(other, dy: 10))                       // archive to archive
+        XCTAssertEqual(state()["d02"], "done")
+        let row = el("task.d04")
+        drag(el("task.d02"), to: point(row, dy: row.frame.height - 4))
+        XCTAssertEqual(state()["d02"], "-")
+        XCTAssertEqual(order.firstIndex(of: "d02"), order.firstIndex(of: "d04")! + 1, "\(order)")
+        el("undo").tap()
+        sleep(1)
+        XCTAssertEqual(state()["d02"], "done")
+    }
+
+    func done(_ id: String) -> Bool { state()["done"]!.split(separator: ",").contains(Substring(id)) }
+
     func testCollapseCreateRenameDelete() {
         // Collapse is kept per device (and a launch argument would pin it), so check that a tap flips it, twice.
         let shown = el("task.d05").exists

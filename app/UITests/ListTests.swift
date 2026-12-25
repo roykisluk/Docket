@@ -132,7 +132,7 @@ final class ListTests: XCTestCase {
         under("task.d03").doubleTap()           // on and off again, not d03 and then the row that moved under the finger
         XCTAssertTrue(any("probe").label.contains("sel=- "), any("probe").label)
         sleep(1)
-        XCTAssertLessThan(any("task.l1").frame.height, 80)
+        XCTAssertLessThan(any("task.l1").frame.height, 100)   // three lines and the small one
 
         // The long row above goes: the newly selected one is still on the screen.
         for _ in 0..<6 where !any("task.l1").isHittable { app.scrollViews.firstMatch.swipeDown(velocity: .slow) }
@@ -143,6 +143,19 @@ final class ListTests: XCTestCase {
         sleep(1)
         XCTAssertTrue(any("probe").label.contains("sel=d03"), any("probe").label)
         XCTAssertTrue(any("task.d03").isHittable)
+    }
+
+    /// A long title gets three lines in the list, a short one is no taller than before.
+    func testLongTitleShowsThreeLines() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "YES", "-demoLong", "YES", "-clock", "10:00", "-view", "day", "-layout", "side"]
+        app.launch()
+        let height = { (id: String) in app.descendants(matching: .any)["task." + id].firstMatch.frame.height }
+        XCTAssertTrue(app.descendants(matching: .any)["task.l1"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(height("l1"), 80)      // 88: three lines of 20, the small line, 10 of padding (two lines: 68)
+        XCTAssertLessThan(height("l1"), 100)
+        XCTAssertLessThan(height("d05"), 52)        // "Book dentist": one line
     }
 
     /// A tick is saved at once; the row stays while its check is drawn (6 s here), Undo works meanwhile, then it leaves.

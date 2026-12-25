@@ -99,3 +99,20 @@ App
 - 2026-12-25: `CalendarTests` failed once in a parallel run, "test event not found". The recording showed the calendar prompt still
   open: the test tapped Allow 0.4 s after iOS began to show it, and a busy simulator lost the tap. The test now taps until the
   prompt is gone. A failed UI test's recording and system log: `xcrun xcresulttool export attachments` (or `diagnostics`) `--path …`.
+- 2026-12-25: the keyboard stayed open after a tap on empty space: SwiftUI does not end editing by itself. `Board.tapAway()` does, called
+  from a layer behind the list's rows, the header, `tapSlot` and `tapAllDay`. Not from a gesture around the list or on the root view: a
+  double tap on a row then loses its second tap. A header line with small buttons needs `.contentShape(.rect)`, or the layer takes the
+  taps just beside them.
+- 2026-12-25: the keyboard covered the time of a new block: the grid scrolls only far enough to show the text field, so the time stands
+  above the title. `.environment(\.colorScheme, .dark)` on a field also makes its keyboard dark: set the colours directly.
+- UI tests: the keyboard covers the lower half of an iPhone, so tap a time above it. The probe's `off=` changes with the keyboard. A
+  pinch is saved and moves the blocks of later tests: end with ⌘0.
+- 2026-12-25: a time typed alone landed in the past, and a day after the time was missed: the parsers read left to right. Now they find
+  the day first, then lengths, then the time, with patterns that are the same letter for letter in `parse.js` and `CueParser.swift`. The
+  case table is one text in both test files, and the node test compares them.
+- A length outside 5 to 1440 minutes ("swim 2000m") made the server refuse the whole task. The parsers leave it in the title.
+- "in 2 hours" on the Worker counts from the real clock (`after`): the shifted one is an hour off on the night the clocks change.
+- In Swift patterns write `[0-9]`, not `\d`: that also matches other scripts' digits, JavaScript's does not. Dates use a Gregorian
+  calendar, whatever the device shows.
+- 2026-12-25: `ServerTests` is skipped without a server, so nobody saw it break when tap-to-place became a setting (off by default).
+  It now passes `-tapPlace YES` and closes the keyboard first. Run it with a local server before a push that touches the app or worker.

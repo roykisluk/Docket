@@ -26,7 +26,8 @@ final class ServerTests: XCTestCase {
         api = env["DOCKET_API"]!; token = env["DOCKET_TOKEN"] ?? ""
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-api", api, "-token", token, "-clock", "10:00", "-view", "day", "-layout", "side"]
+        app.launchArguments = ["-api", api, "-token", token, "-clock", "10:00", "-view", "day", "-layout", "side",
+                               "-tapPlace", "YES"]
         app.launch()
         let any = { (id: String) in app.descendants(matching: .any)[id].firstMatch }
         XCTAssertTrue(any("add").waitForExistence(timeout: 10))
@@ -34,6 +35,7 @@ final class ServerTests: XCTestCase {
         // App → server: a task added here, then placed at 22:00 with tap-tap (an hour no other block of these tests uses).
         let mine = "from the app \(UUID().uuidString.prefix(6))"
         any("add").tap(); any("add").typeText(mine + "\n")
+        app.typeText("\n")   // Return in the empty field closes the keyboard, else the tap on the time only does that
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", mine)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         row.tap()

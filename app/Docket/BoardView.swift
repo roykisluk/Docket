@@ -192,6 +192,7 @@ struct BoardView: View {
                 .accessibilityLabel("Settings")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
+        .contentShape(.rect).onTapGesture { board.tapAway() }   // not on a button
     }
 
     /// The task under the finger while it is dragged (not while resizing: the block itself grows).
@@ -211,7 +212,7 @@ struct BoardView: View {
     }
 
     /// Debug only: what the UI tests read. Each task as `id=HH:MM/minutes`, `id=-` (list) or `id=done`, then the
-    /// selection and the timeline's scroll offset.
+    /// selection and the timeline's scroll offset; `done=` lists the done tasks, blocks too.
     @ViewBuilder private var probe: some View {
         #if DEBUG
         // Other shown days: `dN@HH:MM/minutes` (N = column); dated with no time: `allN`, or the date when not shown.
@@ -224,6 +225,7 @@ struct BoardView: View {
         }
         let order = ListGroups.order(board.store.tasks).map(\.id).joined(separator: ",")
         let state = (tasks + ["sel=\(board.selected ?? "-")", "off=\(Int(drag.offsetY))", "order=\(order)",
+                              "done=-,\(board.tasks.filter { $0.doneAt != nil }.map(\.id).sorted().joined(separator: ","))",
                               "undo=\(board.canUndo ? 1 : 0)"]).joined(separator: " ")
         Text("probe")
             .font(.system(size: 2)).opacity(0.02).allowsHitTesting(false)
@@ -304,7 +306,8 @@ struct TaskList: View {
                         .font(.body).submitLabel(.done)
                         .padding(.leading, 14).padding(.vertical, 10)
                         .focused($adding)
-                        .onSubmit { board.add(newTitle); newTitle = ""; adding = true }   // stays open for the next task
+                        // Stays open for the next task; Return on an empty line closes it.
+                        .onSubmit { adding = !newTitle.trimmingCharacters(in: .whitespaces).isEmpty; board.add(newTitle); newTitle = "" }
                         .onChange(of: board.focusAdd) { adding = true }
                         .accessibilityIdentifier("add")
                     if width != .compact || newTitle.isEmpty {   // on a phone the text gets the whole line
@@ -331,6 +334,7 @@ struct TaskList: View {
                 }
                 .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 4)
+                .contentShape(.rect)   // else the layer behind takes the taps just beside these small buttons
                 .overlay(alignment: .bottom) { if dropAfter == .some(nil) { line } }
                 if board.backlog.isEmpty && sections.count == 1 { empty }
                 ForEach(sections, id: \.header?.id) { s in
@@ -349,14 +353,22 @@ struct TaskList: View {
                         }
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 4)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("board")) } action: { drag.rowFrames["archive"] = $0 }
+                    .onDisappear { drag.rowFrames["archive"] = nil }
                     .accessibilityIdentifier("archive")
                     if archiveOpen { ForEach(archive.filter(shows)) { row($0) } }
                 }
             }
             .padding(.bottom, 40)
+            // Empty space, down to the bottom of a short list. A layer behind the rows, not a gesture around them: around
+            // them, a double tap on a row lost its second tap.
+            .frame(minHeight: drag.listFrame.height, alignment: .top)
+            .background { Color.clear.contentShape(.rect).onTapGesture { board.tapAway() } }
         }
+        .scrollDismissesKeyboard(.immediately)
         .background(drag.drag?.kind == .move && dropAfter != nil ? Color.accentColor.opacity(0.12) : .clear)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("board")) } action: { drag.listFrame = $0 }
         .alert(naming == "new" ? "New section" : "Rename section", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
@@ -390,7 +402,7 @@ struct TaskList: View {
     @ViewBuilder private func cues(_ text: String) -> some View {
         let r = CueParser.parse(text, now: board.now)
         let when = (r.start ?? r.date).map { d in
-            d.formatted(.dateTime.weekday(.abbreviated).day()) + (r.time.map { " " + clock($0.h * 60 + $0.m) } ?? "")
+            dayName(d, now: board.now) + (r.time.map { " " + clock($0.h * 60 + $0.m) } ?? "")
         }
         let chips = [when.map { ($0, Color.accentColor) }, r.minutes.map { (span($0), Color.secondary) }].compactMap { $0 }
             + r.tags.map { ("#" + $0, hue("#" + $0)) }
@@ -517,7 +529,8 @@ struct TaskList: View {
 
     private func row(_ t: TaskItem) -> some View {
         let ticking = board.ticking(t.id), done = ticking || t.doneAt != nil   // while ticking, `t` still reads as open
-        let v = HStack(alignment: .top, spacing: 0) {   // the circle stays put when the row grows
+        // The circle stays put when the row grows. The words start 4 pt inside its 44 pt touch area, which stays on top.
+        let v = HStack(alignment: .top, spacing: -4) {
             Button { board.toggleDone(t.id) } label: {
                 Text(" ").font(.subheadline).frame(width: 20)   // as high as the title's first line: the circle sits in its middle
                     .overlay {
@@ -528,12 +541,12 @@ struct TaskList: View {
                     .padding(.leading, 14).padding(.top, rowPad)
                     .frame(width: 44, height: 44, alignment: .topLeading).contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).zIndex(1)
             .accessibilityIdentifier("done.\(t.id)")
             .accessibilityLabel(done ? "Mark not done" : "Mark done")
             words(t)
         }
-        .padding(.trailing, 10)
+        .padding(.trailing, 6)
         .background(board.selection.contains(t.id) ? Color.accentColor.opacity(0.14) : .clear)
         .opacity(drag.drag?.ids.contains(t.id) == true ? 0.35 : 1)
         .geometryGroup()   // moves as one piece when a ticked row above it leaves
@@ -549,7 +562,7 @@ struct TaskList: View {
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).font(.subheadline).strikethrough(t.doneAt != nil)
-                    .lineLimit(whole == t.id || tall.contains(t.id) ? nil : 2)
+                    .lineLimit(whole == t.id || tall.contains(t.id) ? nil : 3)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("board")) } action: { drag.titleFrames[t.id] = $0 }
                 details(t)
             }
@@ -636,6 +649,7 @@ struct Tick: View {
 
 /// A row's title while it is typed in. Saved once, when it closes (Return, a click elsewhere, the bar's ✕), and only
 /// if it was changed, so a poll cannot rewrite the text being typed nor an unchanged close undo a newer synced title.
+/// With `Board.draftID` it is the title of a new block on the timeline: only Return saves that one.
 struct TitleField: View {
     let board: Board, id: String
     @State private var text: String
@@ -648,21 +662,23 @@ struct TitleField: View {
     }
 
     var body: some View {
-        TextField("Title", text: $text, axis: .vertical)
+        TextField("Title", text: $text, prompt: id == Board.draftID ? Text("New task").foregroundStyle(.white.opacity(0.8)) : nil, axis: .vertical)
             .font(.subheadline).submitLabel(.done).focused($typing)
             .onAppear { typing = true }
-            .onSubmit { close() }
+            .onSubmit { close(text, entered: true) }
             .onChange(of: text) { old, new in
                 guard new.contains(where: \.isNewline) else { return }   // Return in a field that wraps types a line break
                 text = new.count == old.count + 1 ? new.filter { !$0.isNewline } : new.split(whereSeparator: \.isNewline).joined(separator: " ")
-                close()
+                close(text, entered: true)
             }
-            .onChange(of: typing) { if !typing { close() } }
-            .onDisappear { if text != opened { board.rename(id, text) } }
+            .onChange(of: typing) { if !typing { close(text, entered: false) } }
+            .onDisappear { if id == Board.draftID { board.draft = nil } else if text != opened { board.rename(id, text) } }
             .accessibilityIdentifier("edit.\(id)")
     }
 
-    private func close() { if board.editing == id { board.editing = nil } }
+    private func close(_ text: String, entered: Bool) {
+        if id == Board.draftID { board.closeDraft(text, entered: entered) } else if board.editing == id { board.editing = nil }
+    }
 }
 
 /// The bar for several selected tasks. No second tap on Delete: one Undo brings them all back.

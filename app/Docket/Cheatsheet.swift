@@ -32,7 +32,8 @@ struct Cheatsheet: View {
     }
 
     private var tasks: [(String, String)] {
-        [(phone ? "Tap a title" : "Click a title", "Type in it")]
+        [(phone ? "Tap a title" : "Click a title", "Type in it"),
+         (phone ? "Tap a time" : "Click a time", phone ? "New task there; hold and drag for its length" : "New task there; drag for its length")]
             + (phone ? [] : [("Shift+click", "Select a range"), ("⌘+click", "Add or remove one")])
             + [("Select button", "Pick several, then one Done or Delete"), ("Section, ⋯", "Add a task inside it")]
             + (phone ? [] : [("Option+drag", "Fill the free time there")])

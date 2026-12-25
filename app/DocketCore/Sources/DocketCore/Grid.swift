@@ -30,6 +30,14 @@ public struct DayGrid: Equatable, Sendable {
         return min(max(m, 0), end - step)
     }
 
+    /// The window marked by a drag from content y `a` to `b`, up or down: snapped, at least one step long, inside the day.
+    public func window(from a: Double, to b: Double) -> (start: Int, minutes: Int) {
+        let s = start(top: a, minutes: step)
+        if b >= y(minutes: s) { return (s, length(start: s, bottom: b)) }
+        let end = max(s, step), n = start(end: end, top: b)
+        return (n, end - n)
+    }
+
     /// Zoom: the hour height a pinch may set, in points.
     public static let hourHeights: ClosedRange<Double> = 24...168
     /// `hourHeight` times `scale`, kept inside `hourHeights`.

@@ -4,7 +4,8 @@ import DocketCore
 /// One drag at a time: a task lifted from the list, a block moved, or a block's top or bottom edge resized. Positions are in
 /// the root view's coordinate space, `board`; the timeline's frame and scroll offset turn them into minutes.
 @MainActor @Observable final class DragController {
-    enum Kind { case lift, move, resize, resizeTop }
+    /// `mark`: no task, a window for a new one, pulled open on the empty grid.
+    enum Kind { case lift, move, resize, resizeTop, mark }
     /// `list(after:)`: in the list, right after that backlog row (nil: the top). `day`/`allDay`: a column of the
     /// timeline (0 = `Board.day`).
     /// `fill`: Option held over the timeline: the block takes the whole free stretch under the pointer.
@@ -18,6 +19,7 @@ import DocketCore
         /// the finger has left that edge's band, so crossing it on the way in does not scroll.
         var noDown = false, noUp = false
         var option = false   // Option key held (Mac, iPad keyboard)
+        var archived = false   // lifted from the archive
     }
 
     var drag: Drag?
@@ -35,7 +37,7 @@ import DocketCore
 
     // Geometry, kept up to date by the views.
     var listFrame = CGRect.zero
-    /// Frames of the backlog rows on screen (headers too), for the drop position in the list.
+    /// Frames of the backlog rows on screen (headers too, and the archive's), for the drop position in the list.
     @ObservationIgnored var rowFrames: [String: CGRect] = [:]
     /// Frames of the rows' title texts: a click on one edits it.
     @ObservationIgnored var titleFrames: [String: CGRect] = [:]
@@ -76,11 +78,13 @@ import DocketCore
         timer?.invalidate()
         var grab = grid.hourHeight / 8   // a lifted task: the finger sits just inside its first quarter hour
         if kind == .move, let s = board.start(of: id) { grab = contentY(p) - grid.y(minutes: s) }
+        if kind == .mark { grab = contentY(p) }   // the end that stays, in the content: the grid may scroll under the finger
         let section = board.task(id)?.isSection == true
         let picked = ListGroups.order(board.store.tasks).map(\.id).filter(board.selection.contains)
         drag = Drag(id: id, kind: kind, point: p, grab: grab, landing: nil,
                     ids: section ? ListGroups.block(id, in: board.store.tasks)
-                        : kind == .lift && picked.contains(id) ? picked : [id])
+                        : kind == .lift && picked.contains(id) ? picked : [id],
+                    archived: board.task(id)?.doneAt != nil && listFrame.contains(p))
         board.store.hold = true   // no server rows merged under a finger
         board.selected = kind == .resize || kind == .resizeTop ? id : nil
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -93,6 +97,7 @@ import DocketCore
     }
 
     func update(_ p: CGPoint, board: Board, keys: UIKeyModifierFlags? = nil) {
+        if drag?.kind == .mark { return mark(p, board: board) }
         guard var d = drag, let t = board.task(d.id) else { return }
         if let keys { d.option = keys.contains(.alternate) }
         let f = timelineFrame, edge: CGFloat = 48
@@ -117,11 +122,20 @@ import DocketCore
             d.landing = t.isSection ? nil : .slot(day: column(p.x, days: board.days),
                                                   minutes: grid.start(top: contentY(p) - d.grab, minutes: t.minutes))
         } else if listFrame.contains(p) {
-            d.landing = t.doneAt == nil ? .list(after: after(p.y, moving: d.ids, board: board)) : nil
+            // A row lifted from the archive and let go over it stays there; higher up it is open again.
+            d.landing = d.archived && p.y >= archiveTop(board) ? nil : .list(after: after(p.y, moving: d.ids, board: board))
         } else {
             d.landing = nil
         }
         drag = d
+    }
+
+    /// The window from where the drag began to the finger, in the column it began in.
+    private func mark(_ p: CGPoint, board: Board) {
+        let w = grid.window(from: drag!.grab, to: contentY(p))
+        let i = if case .fill(let i, _, _)? = drag!.landing { i } else { column(p.x, days: board.days) }
+        drag!.point = p
+        drag!.landing = .fill(day: i, start: w.start, minutes: w.minutes)
     }
 
     func end(cancelled: Bool, board: Board) {
@@ -132,6 +146,7 @@ import DocketCore
         guard !cancelled else { return }
         switch d.landing {
         case .slot(let i, let m): board.place(d.ids, at: m, on: board.shown[i])
+        case .fill(let i, let s, let m) where d.kind == .mark: board.draft = Board.Draft(day: board.shown[i], start: s, minutes: m)
         case .fill(let i, let s, let m): board.fill(d.id, at: s, minutes: m, on: board.shown[i])
         case .allDay(let i): board.setDay(d.ids, board.shown[i])
         case .length(let m): board.setLength(d.id, m)
@@ -151,12 +166,19 @@ import DocketCore
         return i > 0 ? order[i - 1] : nil
     }
 
+    /// Screen height where the archive begins: its header, or the top of the list once that has scrolled away above it.
+    private func archiveTop(_ board: Board) -> CGFloat {
+        rowFrames["archive"]?.minY ?? (ListGroups.order(board.store.tasks).contains { rowFrames[$0.id] != nil } ? .infinity : listFrame.minY)
+    }
+
     /// Autoscroll: within 48 pt of the timeline's top or bottom edge the timeline moves, faster nearer the edge.
     private func tick(board: Board) {
         guard let d = drag, timelineFrame.contains(d.point) else { return }   // not from the list under it (stack layout)
         let edge: CGFloat = 48, top = timelineFrame.minY + edge, bottom = timelineFrame.maxY - edge
         let v = d.point.y < top ? -(top - d.point.y) : d.point.y > bottom ? d.point.y - bottom : 0
         guard v != 0, !(v > 0 && d.noDown), !(v < 0 && d.noUp) else { return }
+        // A window begun near an edge: scroll only once it is pulled that way.
+        if d.kind == .mark, (contentY(d.point) - d.grab) * (v > 0 ? 1 : -1) < 8 { return }
         let y = min(max(offsetY + min(max(v, -edge), edge) / 4, 0), maxOffsetY)
         guard y != offsetY else { return }
         offsetY = y

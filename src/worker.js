@@ -33,7 +33,9 @@ export function quickAdd(text, nowMs = Date.now(), tz = 'UTC') {
   const wall = nowMs + tzOffset(nowMs, tz)
   const r = parseCue(text, new Date(wall + local(wall)))
   let start = null
-  if (r.start) {
+  // "in 2 hours" is counted from the real clock: the shifted one is an hour off across a summer time change.
+  if (r.after !== undefined) start = new Date((Math.floor(nowMs / 60000) + r.after) * 60000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+  else if (r.start) {
     const w = r.start.getTime() - r.start.getTimezoneOffset() * 60000 // the zone's wall time, as if UTC
     start = new Date(w - tzOffset(w - tzOffset(w, tz), tz)).toISOString().replace(/\.\d{3}Z$/, 'Z')
   }
