@@ -53,10 +53,13 @@ Before a push run `tools/clean-check.sh` (or install the hook: `ln -s ../../tool
 - **`FIELDS` in `worker.js` is the only list of what a client may write.** A 400 makes the app drop that change and say
   so, so client and server limits must agree: minutes 5 to 1440, titles 5,000 UTF-16 units (`TITLE_MAX` in `parse.js`,
   `TaskItem.titleMax` in Swift).
+- **The web page gets no new features unless the owner asks** (2026-12-26: it is not used). It stays online as it is; new features go to
+  the app. The Worker behind it is the apps' sync: never take that down. Still keep `parse.js` equal to the Swift parser (the
+  Worker's quick-add and the website use it). `suggest.js` may fall behind `Suggest.swift`: then drop the table comparison in
+  `suggest.test.js`.
 - **Two cue parsers, one behaviour.** `src/parse.js` and `CueParser.swift` change together, with the same cases in both test
   files. The cheatsheet's examples are tested against the Swift parser.
-- **Two suggestion lists, one behaviour.** `src/suggest.js` and `Suggest.swift` change together, with one case table in both test
-  files, as the parsers. Only the app offers sections: on the web page `@name` sets a category and puts nothing in a section.
+- **Two suggestion lists**, `src/suggest.js` and `Suggest.swift`, with one case table in both test files. Only the app offers sections: on the web page `@name` sets a category and puts nothing in a section.
 - **An event exists exactly when a task is open, not deleted, not a section, and has a time** (`reconcile` in `worker.js`). A
   block that already ended keeps its event when it goes back to the list. Docket wins over a change made in Calendar at the
   same time.
