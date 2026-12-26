@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docket</title>
+<meta name="description" content="A day planner for the Mac, iPhone, iPad and the web. Tasks wait in a list; drag one onto the day and it becomes a block of time. You host it yourself.">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<!-- The project's page. tools/site.sh fills in __REPO__ and puts src/parse.js beside it: the add box here runs Docket's own parser. -->
+<style>
+@font-face { font-family:"Schibsted Grotesk"; src:url(schibsted-grotesk.woff2) format("woff2"); font-weight:400 900; font-display:swap; }
+:root {
+  --pine:#1c5147; --deep:#133a33; --mist:#cfe3dc; --ink:#14211e; --muted:#54645f; --line:#dbe3e0; --wash:#eff4f2;
+  --blue:#2f5fc4; --violet:#7a3fb4; --green:#1f7a42; --rose:#ad2a66; --brown:#87592b;
+  --hour:40px;
+}
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; color:var(--ink); background:#fff; font:400 17px/1.55 "Schibsted Grotesk", system-ui, sans-serif; }
+img { display:block; max-width:100%; height:auto; }
+h1, h2, h3, p, ul, ol, dl, dd { margin:0; }
+h1, h2 { letter-spacing:-.025em; line-height:1.08; font-weight:700; text-wrap:balance; }
+h2 { font-size:clamp(28px, 3.4vw, 40px); max-width:22ch; }
+h3 { font-size:19px; line-height:1.3; font-weight:700; }
+a { color:var(--pine); }
+code, kbd { font:inherit; font-weight:600; }
+:focus-visible { outline:3px solid #f0b429; outline-offset:2px; border-radius:6px; }
+.wrap { width:min(1160px, 100% - 40px); margin-inline:auto; }
+
+.top { background:var(--pine); color:#fff; padding-bottom:88px; }
+.bar { display:flex; justify-content:space-between; align-items:center; padding:18px 0; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:19px; }
+.brand img { width:32px; height:32px; border-radius:8px; }
+.bar a { color:#fff; text-underline-offset:4px; padding:8px 0; }
+.lead { display:grid; grid-template-columns:minmax(0, 7fr) minmax(0, 5fr); gap:20px 56px; align-items:end; padding:48px 0 36px; }
+h1 { font-size:clamp(38px, 5.4vw, 66px); max-width:13ch; }
+.lead p { color:var(--mist); font-size:19px; }
+
+/* the planner */
+.demo { background:#fff; color:var(--ink); border-radius:16px; padding:16px; box-shadow:0 24px 60px -20px #04140f99; }
+.add { display:flex; gap:10px; }
+.cue { position:relative; flex:1; min-width:0; }
+.cue input, .cue div { font:500 18px/26px "Schibsted Grotesk", system-ui, sans-serif; letter-spacing:0; padding:10px 14px; border:1px solid var(--line); border-radius:10px; width:100%; white-space:pre; }
+.cue div { position:absolute; inset:0; overflow:hidden; pointer-events:none; border-color:transparent; }
+.cue input { background:var(--wash); color:transparent; caret-color:var(--ink); position:relative; }
+.cue input::placeholder { color:#5d6d68; }
+.cue div { z-index:1; }
+.cue mark { background:none; color:var(--c); box-shadow:inset 0 -2px 0 var(--c); }
+.when { --c:var(--blue); } .dur { --c:var(--violet); } .tag { --c:var(--green); } .cat { --c:var(--rose); }
+button { font:inherit; cursor:pointer; }
+.add button { background:var(--pine); color:#fff; border:0; border-radius:10px; font-weight:600; padding:0 22px; min-height:48px; }
+.add button:hover { background:var(--deep); }
+.tries { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; padding:8px 2px 12px; font-size:15px; color:var(--muted); }
+.tries button { background:none; border:0; padding:6px 0; color:var(--pine); text-decoration:underline; text-underline-offset:4px; text-decoration-color:#1c514766; text-align:left; }
+.tries button:hover { text-decoration-color:currentColor; }
+.plan { display:grid; grid-template-columns:minmax(0, 300px) minmax(0, 1fr); border-top:1px solid var(--line); }
+.list { padding:14px 16px 8px 2px; border-right:1px solid var(--line); }
+.list h2, .days h2 { font-size:15px; letter-spacing:0; line-height:20px; }
+.list ul { list-style:none; padding:0; margin-top:8px; min-height:60px; }
+.task { width:100%; text-align:left; background:none; border:0; border-left:4px solid var(--c); padding:6px 10px; margin-bottom:6px; border-radius:3px; touch-action:none; cursor:grab; line-height:1.3; }
+.task:hover { background:var(--wash); }
+.task small { display:block; color:var(--muted); font-size:14px; }
+.empty { color:var(--muted); font-size:15px; }
+.list.over { background:var(--wash); }
+.days { display:grid; grid-template-columns:50px 1fr 1fr; }
+.days h2 { padding:14px 8px 8px; }
+.gut { position:relative; height:calc(12 * var(--hour) + 10px); font-size:13px; color:var(--muted); }
+.gut span { position:absolute; right:6px; transform:translateY(-50%); }
+.day { position:relative; height:calc(12 * var(--hour) + 1px); border-left:1px solid var(--line); background:repeating-linear-gradient(var(--line) 0 1px, transparent 1px var(--hour)); }
+.block { position:absolute; left:3px; right:3px; background:var(--c); color:#fff; border:0; border-radius:6px; padding:3px 8px; text-align:left; font-size:14px; line-height:17px; font-weight:600; overflow:hidden; touch-action:none; cursor:grab; display:flex; flex-direction:column; }
+.block small { display:block; font-weight:400; font-size:13px; }
+.block.short { flex-direction:row; align-items:center; gap:8px; padding-block:0; white-space:nowrap; }
+.block i { position:absolute; left:0; right:0; bottom:0; height:9px; cursor:ns-resize; }
+.block.new { animation:in .35s ease-out; }
+@keyframes in { from { transform:scale(.92); opacity:.3; } }
+.held { opacity:.35; }
+.ghost { position:fixed; z-index:9; pointer-events:none; background:var(--c); color:#fff; border-radius:6px; padding:3px 8px; font-size:14px; line-height:17px; font-weight:600; box-shadow:0 10px 24px #0004; }
+.say { min-height:26px; padding:10px 2px 0; font-size:15px; color:var(--muted); }
+.c0 { --c:var(--violet); } .c1 { --c:var(--blue); } .c2 { --c:var(--rose); } .c3 { --c:var(--green); } .c4 { --c:var(--brown); }
+
+section { padding:96px 0 0; }
+.sub { color:var(--muted); font-size:19px; max-width:40em; margin-top:14px; }
+.screens { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 262px); gap:32px; align-items:end; margin-top:40px; }
+.screens img { border:1px solid #c6d0cc; border-radius:14px; }
+.screens img + img { border-radius:30px; }
+.note { font-size:15px; color:var(--muted); margin-top:14px; }
+
+.words { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:32px 64px; }
+table { border-collapse:collapse; width:100%; }
+td { padding:11px 0; border-bottom:1px solid var(--line); vertical-align:baseline; }
+td:first-child { font-weight:600; width:38%; padding-right:16px; color:var(--c); }
+
+.facts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:32px 64px; margin-top:40px; }
+.facts p { color:var(--muted); margin-top:6px; }
+
+.own { background:var(--wash); margin-top:96px; padding:80px 0; }
+.own .wrap { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:32px 64px; }
+.own ol { padding-left:1.3em; } .own li { padding-left:6px; margin-bottom:14px; }
+.btn { display:inline-block; background:var(--pine); color:#fff; font-weight:600; text-decoration:none; border-radius:10px; padding:12px 22px; margin-top:26px; }
+.btn:hover { background:var(--deep); }
+.know { margin-top:28px; padding-top:22px; border-top:1px solid #c9d6d1; color:var(--muted); }
+.know p + p { margin-top:10px; }
+footer { padding:28px 0 40px; font-size:15px; color:var(--muted); }
+
+@media (max-width:860px) {
+  .lead, .words, .facts, .own .wrap { grid-template-columns:minmax(0, 1fr); }
+  .lead { padding-top:24px; } section { padding-top:72px; } .top { padding-bottom:56px; }
+  .plan { grid-template-columns:minmax(0, 1fr); }
+  .list { border-right:0; border-bottom:1px solid var(--line); padding-right:2px; }
+  .list ul { display:flex; flex-wrap:wrap; gap:6px; min-height:0; } .task { margin:0; width:auto; background:var(--wash); }
+  .demo { padding:12px; } .wrap { width:min(1160px, 100% - 28px); }
+  .screens { grid-template-columns:minmax(0, 1fr); } .screens img + img { width:min(262px, 100%); margin-inline:auto; }
+}
+@media (max-width:480px) { .add { flex-direction:column; } .cue input, .cue div { font-size:16px; } .days { grid-template-columns:40px 1fr 1fr; } .block { padding-inline:6px; } .block.short small { display:none; } }
+@media (prefers-reduced-motion:reduce) { .block.new { animation:none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar"><span class="brand"><img src="icon.png" alt="" width="32" height="32">Docket</span><a href="#own">Set it up</a></div>
+    <div class="lead">
+      <h1>Drag your tasks onto the day.</h1>
+      <p>Docket keeps what you have to do in a list, next to the hours you have. Drag a task to an hour and it becomes a block of time. Try it here: this is a small copy of the planner, and nothing you type leaves the page.</p>
+    </div>
+    <div class="demo" id="demo">
+      <form class="add" id="add">
+        <div class="cue"><div id="hl" aria-hidden="true"></div><input id="cue" aria-label="Add a task" placeholder="Add a task" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120"></div>
+        <button>Add task</button>
+      </form>
+      <div class="tries"><span>Try</span><button type="button">write intro tmrw 9 90m #paper</button><button type="button">call the dentist today 16:30 15m</button><button type="button">buy stamps</button></div>
+      <div class="plan">
+        <div class="list" id="list"><h2>Backlog</h2><ul id="tasks"></ul></div>
+        <div class="days"><span></span><h2>Today</h2><h2>Tomorrow</h2><div class="gut" id="gut" aria-hidden="true"></div><div class="day" data-day="0"></div><div class="day" data-day="1"></div></div>
+      </div>
+      <p class="say" id="say" role="status">Drag a task to an hour, or tap it to use the next free one. Drag a block's lower edge to make it longer, or drag it back to the list.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="wrap">
+  <h2>The same day on your Mac, iPad, iPhone and in a browser</h2>
+  <p class="sub">See one day, three or a week. Move a block on one device and it moves on the others. With no connection, changes wait on the device and are sent later.</p>
+  <div class="screens">
+    <img src="ipad.webp" width="1800" height="1241" alt="Docket on an iPad: a list of tasks in sections on the left, three days of coloured blocks on the right.">
+    <img src="iphone.webp" width="700" height="1522" alt="Docket on an iPhone: the list and one day side by side.">
+  </div>
+  <p class="note">The iPad and iPhone apps with example tasks.</p>
+</section>
+
+<section class="wrap words">
+  <div>
+    <h2>Say when in the same line</h2>
+    <p class="sub">Type the day, the time and the length with the task, in any order. Docket takes them out of the title and puts the block in its place.</p>
+  </div>
+  <table>
+    <tr class="when"><td>tmrw</td><td>Tomorrow. Also fri, 25 dec, in 3 days</td></tr>
+    <tr class="when"><td>tue 18</td><td>Tuesday at 18:00. Also 5pm, noon, tonight</td></tr>
+    <tr class="when"><td>fri 9-12</td><td>Friday from 9:00 to 12:00</td></tr>
+    <tr class="dur"><td>45m</td><td>45 minutes long. Also for 2 hours</td></tr>
+    <tr class="tag"><td>#paper</td><td>A tag. Filter the list by it</td></tr>
+    <tr class="cat"><td>@research</td><td>Goes under your section Research</td></tr>
+  </table>
+</section>
+
+<section class="wrap">
+  <h2>What happens to the rest of your day</h2>
+  <div class="facts">
+    <div><h3>Unfinished work comes back</h3><p>A block that ended without a tick returns to the list the next day.</p></div>
+    <div><h3>Your meetings show behind the blocks</h3><p>The apps can read the calendars on your device and draw them on the timeline. They never change them.</p></div>
+    <div><h3>Blocks can go to Apple Calendar</h3><p>Turn it on and each block becomes an event in an iCloud calendar of its own. Move the event there and the block moves too.</p></div>
+    <div><h3>The next block on your home screen</h3><p>A widget for the iPhone and iPad.</p></div>
+    <div><h3>Several tasks at once</h3><p>Select a few, drop them on the day, and they line up one after another.</p></div>
+    <div><h3>Notes and an archive</h3><p>A task holds notes with bold text and lists. What you finish stays in the archive.</p></div>
+  </div>
+</section>
+
+<section class="own" id="own">
+  <div class="wrap">
+    <div>
+      <h2>You run it yourself</h2>
+      <p class="sub">There is no Docket account to open. Your tasks sit in a small database on your own Cloudflare account, and the free plan is enough for one person.</p>
+      <a class="btn" href="__REPO__">Get the code on GitHub</a>
+    </div>
+    <div>
+      <ol>
+        <li><b>Put the server online.</b> You need Node.js and a Cloudflare account. This also gives you the web page, which works on its own.</li>
+        <li><b>Build the apps, if you want them.</b> You need a Mac with Xcode and an Apple account. Docket is not in the App Store.</li>
+        <li><b>Paste your token once on each device.</b> The token is the password you make for your server.</li>
+      </ol>
+      <div class="know">
+        <p>Docket has one user. Whoever holds the token sees and changes everything, and there is no sharing.</p>
+        <p>With a free Apple account, an app on the iPhone or iPad stops opening after 7 days until you install it again. A script on the Mac can do that for you. The Mac app has no such limit.</p>
+        <p>The server steps have not yet been followed from start to finish on a new Cloudflare account. The code itself is in daily use.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">Docket is free and open source, under the MIT licence.</div></footer>
+
+<script type="module">
+import { parseCue } from './parse.js'
+const $ = (s) => document.querySelector(s), FROM = 8 * 60, TO = 20 * 60
+const px = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour')) / 60
+const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const esc = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+let n = 0
+const task = (title, min, tag, day = null, at = null) => ({ id: 't' + n++, title, min, tag, day, at })
+let tasks = [task('Read two papers', 60, '#paper'), task('Reply to co-author', 15, '@admin'), task('Referee report', 90, '#review'), task('Problem set 5', 45, '@teaching'),
+  task('Write introduction', 120, '#paper', 0, 540), task('Advisor meeting', 45, '@research', 0, 690), task('Slides for seminar', 90, '#talk', 0, 810), task('Office hours', 120, '@teaching', 1, 600), task('Swim', 45, '@health', 1, 1050)]
+const COLORS = { '#paper': 0, '#talk': 1, '@teaching': 1, '#review': 2, '@research': 2, '@admin': 3, '@health': 4 }
+const color = (t) => 'c' + (COLORS[t.tag] ?? [...t.tag].reduce((h, c) => h + c.charCodeAt(0), 1) % 5)
+const say = (s) => { $('#say').textContent = s }
+$('#gut').innerHTML = Array.from({ length: 13 }, (_, i) => `<span style="top:${i * 100 / 12.25}%">${clock(FROM + i * 60)}</span>`).join('')
+
+function draw(fresh) {
+  const back = tasks.filter((t) => t.day === null)
+  $('#tasks').innerHTML = back.map((t) => `<li><button type="button" class="task ${color(t)}" data-id="${t.id}">${esc(t.title)}<small>${t.min} min${t.tag ? ' ' + esc(t.tag) : ''}</small></button></li>`).join('')
+    || '<li class="empty">Nothing waiting. Type a task above.</li>'
+  for (const d of document.querySelectorAll('.day')) {
+    const all = tasks.filter((t) => t.day === +d.dataset.day).sort((a, b) => a.at - b.at || b.min - a.min)
+    // side by side where they overlap: the first free lane, as many lanes as the group needs
+    let group = [], end = 0
+    const close = () => { for (const t of group) t.lanes = Math.max(...group.map((g) => g.lane)) + 1; group = [] }
+    for (const t of all) {
+      if (t.at >= end) close()
+      t.lane = 0
+      while (group.some((g) => g.lane === t.lane && g.at + g.min > t.at)) t.lane++
+      group.push(t); end = Math.max(end, t.at + t.min)
+    }
+    close()
+    d.innerHTML = all.map((t) => `<button type="button" class="block ${color(t)}${t.min < 60 ? ' short' : ''}${t.id === fresh ? ' new' : ''}" data-id="${t.id}"
+      style="top:${(t.at - FROM) * px()}px;height:${Math.max(t.min * px() - 1, 17)}px;left:calc(${100 * t.lane / t.lanes}% + 3px);right:calc(${100 - 100 * (t.lane + 1) / t.lanes}% + 3px)"
+      aria-label="${esc(t.title)}, ${t.day ? 'tomorrow' : 'today'} ${clock(t.at)} to ${clock(t.at + t.min)}. Arrow keys move it, Shift and up or down change its length, Backspace puts it back in the list.">${esc(t.title)}<small>${clock(t.at)}–${clock(t.at + t.min)}</small><i></i></button>`).join('')
+  }
+}
+const fit = (t) => { t.min = Math.min(Math.max(t.min, 15), TO - FROM); t.at = Math.min(Math.max(t.at, FROM), TO - t.min) }
+const told = (t) => `${t.title}: ${t.day ? 'tomorrow' : 'today'}, ${clock(t.at)} to ${clock(t.at + t.min)}.`
+
+// ---------- drag ----------
+let drag = null
+$('#demo').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('[data-id]')
+  if (!el || e.button) return
+  const box = el.getBoundingClientRect(), t = tasks.find((t) => t.id === el.dataset.id)
+  drag = { t, el, x: e.clientX, y: e.clientY, dy: t.day === null ? 10 : e.clientY - box.top, size: e.target.tagName === 'I', min: t.min, id: e.pointerId }
+})
+addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return
+  const { t, el } = drag
+  if (!drag.on) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return
+    drag.on = true
+    if (!drag.size) {
+      el.classList.add('held')
+      drag.ghost = Object.assign(document.createElement('div'), { className: 'ghost ' + color(t) })
+      drag.ghost.style.cssText = `width:${document.querySelector('.day').clientWidth - 6}px;height:${Math.max(t.min * px(), 23)}px`
+      document.body.append(drag.ghost)
+    }
+  }
+  if (drag.size) {
+    t.min = Math.min(Math.max(15, Math.round((drag.min + (e.clientY - drag.y) / px()) / 15) * 15), TO - t.at)
+    el.style.height = t.min * px() - 1 + 'px'; el.querySelector('small').textContent = `${clock(t.at)}–${clock(t.at + t.min)}`
+    return
+  }
+  const day = [...document.querySelectorAll('.day')].find((d) => { const b = d.getBoundingClientRect(); return e.clientX >= b.left && e.clientX < b.right && e.clientY > b.top - 20 && e.clientY < b.bottom + 20 })
+  const l = $('#list').getBoundingClientRect(), g = drag.ghost.style
+  drag.day = null
+  drag.list = e.clientX > l.left && e.clientX < l.right && e.clientY > l.top && e.clientY < l.bottom
+  $('#list').classList.toggle('over', drag.list && t.day !== null)
+  if (day) {
+    const b = day.getBoundingClientRect(), at = FROM + Math.round((e.clientY - drag.dy - b.top) / px() / 15) * 15
+    drag.day = +day.dataset.day; drag.at = Math.min(Math.max(at, FROM), TO - t.min)
+    g.left = b.left + 3 + 'px'; g.top = b.top + (drag.at - FROM) * px() + 'px'
+    drag.ghost.textContent = `${clock(drag.at)} ${t.title}`
+  } else { g.left = e.clientX - 20 + 'px'; g.top = e.clientY - 10 + 'px'; drag.ghost.textContent = t.title }
+})
+const drop = (e) => {
+  if (!drag || e.pointerId !== drag.id) return
+  const { t } = drag, d = drag
+  drag = null; d.ghost?.remove(); d.el.classList.remove('held'); $('#list').classList.remove('over')
+  if (!d.on) return
+  if (e.type === 'pointercancel') { t.min = d.min; return draw() }
+  if (d.size) say(told(t))
+  else if (d.day !== null && d.day !== undefined) { t.day = d.day; t.at = d.at; say(told(t)) }
+  else if (d.list && t.day !== null) { t.day = t.at = null; say(`${t.title} is back in the list.`) }
+  draw()
+  swallow = Date.now()
+}
+let swallow = 0
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop)
+
+// a click, a tap or Enter on a task takes the first free time today, then tomorrow
+$('#tasks').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-id]')
+  if (!el || Date.now() - swallow < 60) return
+  const t = tasks.find((t) => t.id === el.dataset.id)
+  for (const day of [0, 1]) for (let at = FROM + 60; at + t.min <= TO; at += 15) {
+    if (tasks.some((o) => o.day === day && o.at < at + t.min && o.at + o.min > at)) continue
+    t.day = day; t.at = at; draw(t.id); say(told(t)); document.querySelector(`[data-id="${t.id}"]`).focus({ preventScroll: true })
+    return
+  }
+  say('No free time left on these two days.')
+})
+$('#demo').addEventListener('keydown', (e) => {
+  const el = e.target.closest('.block')
+  if (!el) return
+  const t = tasks.find((t) => t.id === el.dataset.id), step = { ArrowUp: -15, ArrowDown: 15 }[e.key]
+  if (step && e.shiftKey) t.min = Math.min(Math.max(15, t.min + step), TO - t.at)
+  else if (step) t.at += step
+  else if (e.key === 'ArrowLeft') t.day = 0
+  else if (e.key === 'ArrowRight') t.day = 1
+  else if (e.key === 'Backspace' || e.key === 'Delete') t.day = t.at = null
+  else return
+  e.preventDefault()
+  if (t.day !== null) fit(t)
+  draw(); say(t.day === null ? `${t.title} is back in the list.` : told(t))
+  document.querySelector(`[data-id="${t.id}"]`).focus({ preventScroll: true })
+})
+
+// ---------- the add box: Docket's own parser ----------
+const cue = $('#cue'), hl = $('#hl')
+function paint() {
+  const v = cue.value
+  let out = '', i = 0
+  for (const s of parseCue(v).spans) { out += esc(v.slice(i, s.start)) + `<mark class="${s.kind}">${esc(v.slice(s.start, s.end))}</mark>`; i = s.end }
+  hl.innerHTML = out + esc(v.slice(i)); hl.scrollLeft = cue.scrollLeft
+}
+cue.addEventListener('input', paint); cue.addEventListener('scroll', () => { hl.scrollLeft = cue.scrollLeft })
+for (const b of document.querySelectorAll('.tries button')) b.onclick = () => { cue.value = b.textContent; paint(); cue.focus({ preventScroll: true }) }
+$('#add').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const v = cue.value.trim()
+  if (!v) return cue.focus()
+  const r = parseCue(v), t = task(r.title || v, r.minutes || 30, r.tags[0] ? '#' + r.tags[0] : r.category ? '@' + r.category : '')
+  const start = r.start || r.date
+  cue.value = ''; paint()
+  if (start) {
+    const day = Math.round((new Date(start.getFullYear(), start.getMonth(), start.getDate()) - new Date().setHours(0, 0, 0, 0)) / 864e5)
+    const date = start.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+    const at = r.start && start.getHours() * 60 + start.getMinutes()
+    if (day > 1 || day < 0) return say(`Docket would put "${t.title}" on ${date}${r.start ? ' at ' + clock(at) : ''}. This page shows only today and tomorrow.`)
+    if (r.start && (at < FROM || at + t.min > TO)) return say(`Docket would put "${t.title}" at ${clock(at)}. This page shows only 08:00 to 20:00.`)
+    if (r.start) { t.day = day; t.at = Math.round(at / 15) * 15; fit(t) }
+    tasks.unshift(t); draw(t.id)
+    return say(r.start ? told(t) : `Docket would put "${t.title}" at the top of ${date}, with no time. Here it waits in the list.`)
+  }
+  tasks.unshift(t); draw(); say(`${t.title} is in the list.`)
+})
+draw()
+</script>
+</body>
+</html>

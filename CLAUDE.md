@@ -13,6 +13,8 @@ A planner for one user: tasks in a list, dragged onto a timeline. README.md says
   package `app/DocketCore`; what the app and widget share is in `app/Shared`.
 - `tools/`: `uitest.sh` (UI tests on two simulators), `reinstall.sh` (free Apple accounts), `clean-check.sh` and
   `pre-push` (nothing personal in the repository), `icon.swift` (draws the icon).
+- `landing/` + `tools/site.sh`: the project's website, a static page on its own Cloudflare Pages project (not the planner's Worker). Its
+  add box runs `src/parse.js`, so after a change to the parser deploy the site too.
 
 ## Private files, each with an example beside it
 

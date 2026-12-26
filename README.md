@@ -1,5 +1,7 @@
 # Docket
 
+**Website: [docket.roykisluk.com](https://docket.roykisluk.com)**, with a small planner to try.
+
 A day planner. Tasks wait in a list on the left; you drag one onto the timeline and it becomes a block of time. It runs
 on the Mac, iPhone and iPad, and as a web page. You host it yourself: a small server on your own Cloudflare account keeps
 your tasks, and every device syncs with it.
