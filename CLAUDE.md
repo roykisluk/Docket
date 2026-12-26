@@ -116,3 +116,8 @@ App
   calendar, whatever the device shows.
 - 2026-12-25: `ServerTests` is skipped without a server, so nobody saw it break when tap-to-place became a setting (off by default).
   It now passes `-tapPlace YES` and closes the keyboard first. Run it with a local server before a push that touches the app or worker.
+- 2026-12-26: a task at 23:30 was saved but shown nowhere on the web page: the timeline had fixed 06:00-23:00 limits, and a placed
+  task is not in the list either. It now shows 24 hours, like the app. On a phone the week title pushed the Week button and the
+  gear off screen: `#title` could shrink but `#bar` could not (a flex item needs `min-width: 0` itself).
+- `npm test` gives 401s when `.dev.vars` has your own token: run `npx wrangler dev --port 8788 --env-file .dev.vars.example`.
+- Open: `calendar.updateSize()` (gear, layout menu in `client.js`) no longer exists in FullCalendar 7 and throws; settings still open.

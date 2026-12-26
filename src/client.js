@@ -132,19 +132,21 @@ for (const t of ['pointerup', 'touchend', 'touchcancel']) document.addEventListe
 
 // ---------- timeline ----------
 const place = (ev) => ({ start: ev.allDay ? ymd(ev.start) : iso(ev.start) })
+const DATES = { day: 'numeric', month: 'short' }
 const calendar = new Calendar($('#cal'), {
   plugins: [timeGridPlugin, interactionPlugin, classicThemePlugin],
   initialView: load('view', 'timeGridDay'),
   // One compact bar of our own (#bar) replaces FullCalendar's two-row toolbar; Day view drops its date header.
   headerToolbar: false,
-  views: { timeGridDay: { dayHeaders: false }, timeGrid3: { type: 'timeGrid', duration: { days: 3 } } },
+  // Several days: the column headers name the weekdays, so the title is dates only and fits a phone.
+  views: { timeGridDay: { dayHeaders: false }, timeGrid3: { type: 'timeGrid', duration: { days: 3 }, titleFormat: DATES }, timeGridWeek: { titleFormat: DATES } },
   dayHeaderFormat: { weekday: 'short', day: 'numeric' }, allDayText: 'all day',
   // v7 class names are hashed, so task blocks get a stable class for CSS and tests
   eventClass: (arg) => { const t = tasks[arg.event.extendedProps.id]; return t ? 'blk ' + hue(t) : '' },
   slotHeaderFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
   eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
   titleFormat: { weekday: 'short', day: 'numeric', month: 'short' },
-  height: '100%', slotMinTime: '06:00', slotMaxTime: '23:00', snapDuration: '00:15',
+  height: '100%', snapDuration: '00:15',
   scrollTime: pad(Math.max(6, new Date().getHours() - 1)) + ':00', nowIndicator: true,
   firstDay: 0, allDaySlot: true, editable: true, droppable: true, dragScroll: true,
   longPressDelay: delay, eventLongPressDelay: delay, selectLongPressDelay: delay,
@@ -284,7 +286,7 @@ cue.addEventListener('keydown', (e) => {
   const start = r.start ? iso(r.start) : r.date ? ymd(r.date) : null
   change(crypto.randomUUID(), { title: r.title || cue.value.trim(), notes: '', tags: r.tags, category: r.category,
     minutes: r.minutes || 30, start, pos: -Date.now(), done_at: null, deleted: 0 })
-  if (start) { calendar.gotoDate(r.start || r.date); if (r.start) calendar.scrollToTime(`${pad(Math.max(6, r.start.getHours() - 1))}:00`) }
+  if (start) { calendar.gotoDate(r.start || r.date); if (r.start) calendar.scrollToTime(`${pad(Math.max(0, r.start.getHours() - 1))}:00`) }
   cue.value = ''; paint()
 })
 

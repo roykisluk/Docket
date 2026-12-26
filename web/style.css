@@ -28,7 +28,7 @@ header { padding: 10px 12px 8px; display: flex; flex-wrap: wrap; gap: 8px 14px; 
 #cue-hl mark { color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); border-radius: 4px; }
 .c-when { --c: var(--blue); } .c-dur { --c: var(--violet); } .c-tag { --c: var(--green); } .c-cat { --c: var(--amber); }
 
-#bar { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; }
+#bar { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
 #title { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bar button, .knobs button, #sheet button { font-size: 14px; border: 0; background: none; color: var(--ink); padding: 5px 10px; border-radius: 8px; cursor: pointer; }
 #bar #prev, #bar #next { font-size: 22px; line-height: 1; padding: 2px 9px; color: var(--blue); }
