@@ -32,13 +32,15 @@ struct Cheatsheet: View {
     }
 
     private var tasks: [(String, String)] {
-        [(phone ? "Tap a title" : "Click a title", "Type in it"),
+        [("#  or  @", "Lists your tags, or your sections and categories"),
+         ("First letters", "Lists earlier tasks that begin so"),
+         (phone ? "Tap a title" : "Click a title", "Type in it"),
          (phone ? "Tap a time" : "Click a time", phone ? "New task there; hold and drag for its length" : "New task there; drag for its length")]
             + (phone ? [] : [("Shift+click", "Select a range"), ("⌘+click", "Add or remove one")])
             + [("Select button", "Pick several, then one Done or Delete"), ("Section, ⋯", "Add a task inside it")]
             + (phone ? [] : [("Option+drag", "Fill the free time there")])
     }
-    private let keys = [("⌘N", "New task"), ("⌘T", "Today"), ("⌘[  ⌘]", "Earlier, later"), ("⌘1  ⌘2  ⌘3", "1, 3 or 7 days"),
+    private let keys = [("⌘N", "New task"), ("Tab  ↓  Esc", "Take, choose or hide a suggestion"), ("⌘T", "Today"), ("⌘[  ⌘]", "Earlier, later"), ("⌘1  ⌘2  ⌘3", "1, 3 or 7 days"),
                         ("⌘+  ⌘−  ⌘0", "Zoom the hours"), ("⌘Z", "Undo"), ("⌘?", "This sheet")]
 
     @ViewBuilder private func part(_ title: String, _ lines: [(String, String)]) -> some View {

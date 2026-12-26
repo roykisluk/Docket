@@ -27,6 +27,11 @@ header { padding: 10px 12px 8px; display: flex; flex-wrap: wrap; gap: 8px 14px; 
 #cue-hl { position: absolute; inset: 0; white-space: pre; overflow: hidden; color: var(--ink); background: var(--sheet); pointer-events: none; }
 #cue-hl mark { color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); border-radius: 4px; }
 .c-when { --c: var(--blue); } .c-dur { --c: var(--violet); } .c-tag { --c: var(--green); } .c-cat { --c: var(--amber); }
+/* what the box offers: a panel over the page, so nothing moves */
+#suggest { position: absolute; top: calc(100% + 4px); left: 0; min-width: 220px; max-width: 100%; box-sizing: border-box; z-index: 9; background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 8px 24px #1e2a3830; padding: 4px; }
+#suggest[hidden] { display: none; }
+#suggest li { padding: 9px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#suggest li:hover { background: #2f5fb30d; } #suggest li[aria-selected=true] { background: #2f5fb322; }
 
 #bar { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
 #title { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

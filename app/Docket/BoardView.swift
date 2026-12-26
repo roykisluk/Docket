@@ -301,25 +301,29 @@ struct TaskList: View {
     private var scroll: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 0) {
-                    TextField("Add a task", text: $newTitle)
-                        .font(.body).submitLabel(.done)
-                        .padding(.leading, 14).padding(.vertical, 10)
-                        .focused($adding)
-                        // Stays open for the next task; Return on an empty line closes it.
-                        .onSubmit { adding = !newTitle.trimmingCharacters(in: .whitespaces).isEmpty; board.add(newTitle); newTitle = "" }
-                        .onChange(of: board.focusAdd) { adding = true }
-                        .accessibilityIdentifier("add")
-                    if width != .compact || newTitle.isEmpty {   // on a phone the text gets the whole line
-                        Button { board.cheatsheet = true } label: {
-                            Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
-                                .padding(.trailing, 10).frame(width: 40, height: 40, alignment: .trailing).contentShape(.rect)   // ends 14 pt from the edge
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 0) {
+                        TextField("Add a task", text: $newTitle)
+                            .font(.body).submitLabel(.done)
+                            .padding(.leading, 14).padding(.vertical, 10)
+                            .focused($adding)
+                            .onChange(of: board.focusAdd) { adding = true }
+                            .accessibilityIdentifier("add")
+                        if width != .compact || newTitle.isEmpty {   // on a phone the text gets the whole line
+                            Button { board.cheatsheet = true } label: {
+                                Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                                    .padding(.trailing, 10).frame(width: 40, height: 40, alignment: .trailing).contentShape(.rect)   // ends 14 pt from the edge
+                            }
+                            .buttonStyle(.plain).padding(.trailing, 4)
+                            .accessibilityLabel("Cheatsheet").accessibilityIdentifier("help")
                         }
-                        .buttonStyle(.plain).padding(.trailing, 4)
-                        .accessibilityLabel("Cheatsheet").accessibilityIdentifier("help")
                     }
+                    cues(newTitle)
                 }
-                cues(newTitle)
+                .modifier(Completing(board: board, text: $newTitle, typing: $adding, visible: drag.listFrame) {
+                    // Stays open for the next task; Return on an empty line closes it.
+                    adding = !newTitle.trimmingCharacters(in: .whitespaces).isEmpty; board.add(newTitle); newTitle = ""
+                })
                 let sections = board.sections
                 HStack {
                     Text("Backlog  \(board.backlog.count)").lineLimit(1)
@@ -453,10 +457,6 @@ struct TaskList: View {
                 TextField("Add to \(h.title)", text: $sectionTask)
                     .font(.subheadline).submitLabel(.done).focused($addingInside)
                     .onAppear { addingInside = true }
-                    .onSubmit {
-                        if sectionTask.trimmingCharacters(in: .whitespaces).isEmpty { addingTo = nil; return }
-                        board.add(sectionTask, section: h.id); sectionTask = ""; addingInside = true
-                    }
                     .accessibilityIdentifier("addTo.\(h.id)")
                 Button { addingTo = nil } label: { Image(systemName: "xmark").font(.caption).padding(.trailing, 6).frame(width: 36, height: 36, alignment: .trailing).contentShape(.rect) }
                     .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Close")
@@ -464,6 +464,10 @@ struct TaskList: View {
             .padding(.leading, 34).padding(.trailing, 8)
             cues(sectionTask)
         }
+        .modifier(Completing(board: board, text: $sectionTask, typing: $addingInside, visible: drag.listFrame, inside: h.id) {
+            if sectionTask.trimmingCharacters(in: .whitespaces).isEmpty { addingTo = nil; return }
+            board.add(sectionTask, section: h.id); sectionTask = ""; addingInside = true
+        })
     }
 
     private func chevron(open: Bool) -> some View {
@@ -649,23 +653,33 @@ struct Tick: View {
 
 /// A row's title while it is typed in. Saved once, when it closes (Return, a click elsewhere, the bar's ✕), and only
 /// if it was changed, so a poll cannot rewrite the text being typed nor an unchanged close undo a newer synced title.
-/// With `Board.draftID` it is the title of a new block on the timeline: only Return saves that one.
+/// With `Board.draftID` it is the title of a new block on the timeline: only Return saves that one, and it takes cues.
 struct TitleField: View {
     let board: Board, id: String
+    let time: Text?, visible: CGRect   // a new block's: the line above its title, and the timeline as it shows on the screen
     @State private var text: String
     @State private var opened: String
     @FocusState private var typing: Bool
 
-    init(board: Board, id: String, title: String) {
-        self.board = board; self.id = id
+    init(board: Board, id: String, title: String, time: Text? = nil, visible: CGRect = .zero) {
+        self.board = board; self.id = id; self.time = time; self.visible = visible
         _text = State(initialValue: title); _opened = State(initialValue: title)
     }
 
     var body: some View {
+        if let time {
+            VStack(alignment: .leading, spacing: 1) {
+                time.font(.caption2.monospacedDigit()).accessibilityIdentifier("draftTime")
+                field   // last: the grid scrolls just this far above the keyboard
+            }
+            .modifier(Completing(board: board, text: $text, typing: $typing, visible: visible, dated: true, cancel: { board.draft = nil }) { close(text, entered: true) })
+        } else { field.onSubmit { close(text, entered: true) } }
+    }
+
+    private var field: some View {
         TextField("Title", text: $text, prompt: id == Board.draftID ? Text("New task").foregroundStyle(.white.opacity(0.8)) : nil, axis: .vertical)
             .font(.subheadline).submitLabel(.done).focused($typing)
             .onAppear { typing = true }
-            .onSubmit { close(text, entered: true) }
             .onChange(of: text) { old, new in
                 guard new.contains(where: \.isNewline) else { return }   // Return in a field that wraps types a line break
                 text = new.count == old.count + 1 ? new.filter { !$0.isNewline } : new.split(whereSeparator: \.isNewline).joined(separator: " ")

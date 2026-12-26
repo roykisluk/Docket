@@ -55,6 +55,8 @@ Before a push run `tools/clean-check.sh` (or install the hook: `ln -s ../../tool
   `TaskItem.titleMax` in Swift).
 - **Two cue parsers, one behaviour.** `src/parse.js` and `CueParser.swift` change together, with the same cases in both test
   files. The cheatsheet's examples are tested against the Swift parser.
+- **Two suggestion lists, one behaviour.** `src/suggest.js` and `Suggest.swift` change together, with one case table in both test
+  files, as the parsers. Only the app offers sections: on the web page `@name` sets a category and puts nothing in a section.
 - **An event exists exactly when a task is open, not deleted, not a section, and has a time** (`reconcile` in `worker.js`). A
   block that already ended keeps its event when it goes back to the list. Docket wins over a change made in Calendar at the
   same time.
@@ -128,3 +130,12 @@ App
   the first build, for `generic/platform=iOS`, failed before the one that registers the device again. Now a build that names the device
   follows a failed one, and the old profiles are put aside and go back when no new ones can be made. Tried with stand-ins for
   Apple's tools in a made-up home (renewal with and without a registration, signed out, no profile at all), not yet with Apple.
+- 2026-12-26, suggestions (`Completing.swift`, one modifier for the three fields that take cues): a tap on a suggestion beside a new block
+  went to the grid under it. The block had a `.contentShape`, which also cuts off what sticks out of the view. The block's background
+  takes the taps now. The panel is placed with `.offset`: an `.alignmentGuide` on a view inside an `if` in an overlay did nothing.
+- Return on a suggestion is caught in `onSubmit`, not `onKeyPress`: a field that wraps (`axis: .vertical`) submits even when the key press
+  was handled, so the new block was added as it was picked.
+- An earlier task's section is the header above its `pos`, also for a done or placed task. If sections were moved since, that can be the
+  wrong one; the filled text shows it before Return.
+- UI tests: the simulator never delivers Escape or `typeKey(.return)`; `typeKey("\n")` is a keyboard's Return, `typeText("\n")` skips
+  `onKeyPress`. So Escape (one `.cancelAction` button in `Completing`: hides the suggestions, else drops the new block) has no test.

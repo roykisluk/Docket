@@ -18,7 +18,8 @@
 <header>
   <div class="cuewrap">
     <div id="cue-hl" aria-hidden="true"></div>
-    <input id="cue" aria-label="Add a task" placeholder="Add a task: write intro tmrw 9 30m #paper @research" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+    <input id="cue" aria-label="Add a task" placeholder="Add a task: write intro tmrw 9 30m #paper @research" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+    <ul id="suggest" role="listbox" aria-label="Suggestions" hidden></ul>
   </div>
   <nav id="bar">
     <button id="prev" aria-label="Previous">‹</button><button id="today">Today</button><button id="next" aria-label="Next">›</button>

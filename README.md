@@ -8,6 +8,8 @@ your tasks, and every device syncs with it.
 
 - **Type tasks as you think of them.** `write intro tmrw 9 30m #paper @research` is a task called "write intro",
   tomorrow at 9:00, 30 minutes, tagged and, in the apps, under the section Research if there is one. The `?` button in the apps lists all the cues.
+- **Suggestions while you type**: your tags after `#`, sections and categories after `@` (on the web page categories only), day
+  names, and earlier tasks that begin the same way. Tap one or press Tab; Return always adds what you typed.
 - **Drag, stretch, move.** 15-minute steps; day, 3-day and week views; drop several tasks at once.
 - **Sections** in the list, notes with **bold** and lists, an archive of what is done. A block that ended without being
   ticked goes back to the list the next day.

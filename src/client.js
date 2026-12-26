@@ -9,6 +9,7 @@ import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/classic/theme.css'
 import 'fullcalendar/themes/classic/palette.css'
 import { parseCue, TITLE_MAX } from './parse.js'
+import { suggest } from './suggest.js'
 
 const $ = (s) => document.querySelector(s)
 const load = (k, d) => JSON.parse(localStorage.getItem('docket.' + k) ?? 'null') ?? d
@@ -277,9 +278,31 @@ function paint() {
   }
   hl.innerHTML = h + esc(v.slice(i)); hl.scrollLeft = cue.scrollLeft
 }
-cue.addEventListener('input', paint)
+// What it offers under the box. Enter adds the text as typed, unless an arrow key moved onto a row; Tab takes the first.
+const menu = $('#suggest')
+let offers = [], on = -1
+function offer(list) {
+  offers = list; on = -1; menu.hidden = !list.length; cue.setAttribute('aria-expanded', String(!!list.length))
+  menu.innerHTML = list.map((s, i) => `<li id="suggest-${i}" role="option" aria-selected="false">${esc(s.label)}</li>`).join('')
+  mark()
+}
+function mark() {
+  [...menu.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === on)))
+  if (on < 0) cue.removeAttribute('aria-activedescendant'); else cue.setAttribute('aria-activedescendant', 'suggest-' + on)
+}
+function take(i) { cue.value = offers[i].text; offer([]); paint(); cue.scrollLeft = cue.scrollWidth }
+cue.addEventListener('input', () => { paint(); offer(suggest(cue.value, live())) })
+cue.addEventListener('blur', () => offer([]))
+menu.addEventListener('mousedown', (e) => e.preventDefault()) // the box keeps the cursor
+menu.addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) take([...menu.children].indexOf(li)) })
 cue.addEventListener('scroll', () => { hl.scrollLeft = cue.scrollLeft })
 cue.addEventListener('keydown', (e) => {
+  if (offers.length && !e.isComposing && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    const step = { ArrowDown: Math.min(on + 1, offers.length - 1), ArrowUp: on < 0 ? undefined : on - 1 }[e.key]
+    if (step !== undefined) { e.preventDefault(); on = step; return mark() }
+    if (e.key === 'Tab' || (e.key === 'Enter' && on >= 0)) { e.preventDefault(); return take(Math.max(on, 0)) }
+    if (e.key === 'Escape') { e.stopPropagation(); return offer([]) }
+  }
   if (e.key !== 'Enter' || !cue.value.trim()) return
   const r = parseCue(cue.value)
   if (tooLong(cue, r.title || cue.value.trim())) return
@@ -287,7 +310,7 @@ cue.addEventListener('keydown', (e) => {
   change(crypto.randomUUID(), { title: r.title || cue.value.trim(), notes: '', tags: r.tags, category: r.category,
     minutes: r.minutes || 30, start, pos: -Date.now(), done_at: null, deleted: 0 })
   if (start) { calendar.gotoDate(r.start || r.date); if (r.start) calendar.scrollToTime(`${pad(Math.max(0, r.start.getHours() - 1))}:00`) }
-  cue.value = ''; paint()
+  cue.value = ''; paint(); offer([])
 })
 
 // ---------- token (pasted once per device) ----------

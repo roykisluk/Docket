@@ -244,7 +244,7 @@ struct Timeline: View {
     @ViewBuilder private var draft: some View {
         if let d = board.draft, let i = board.shown.firstIndex(where: { Calendar.current.isDate($0, inSameDayAs: d.day) }) {
             let w = max(cw - 2, min(150, width - gutter - 8))
-            DraftView(board: board, slot: d, height: grid.y(minutes: d.minutes) - 2)
+            DraftView(board: board, slot: d, visible: drag.timelineFrame, height: grid.y(minutes: d.minutes) - 2)
                 .frame(width: w)
                 .offset(x: min(x(i), x(board.days) - w), y: drag.topPad + grid.y(minutes: d.start) + 1)
         }
@@ -253,22 +253,19 @@ struct Timeline: View {
 
 /// The new block's title, open for typing at its time. As wide as its day, but never too narrow to type in.
 private struct DraftView: View {
-    let board: Board, slot: Board.Draft, height: CGFloat
+    let board: Board, slot: Board.Draft, visible: CGRect, height: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text((board.days > 1 ? slot.day.formatted(.dateTime.weekday(.abbreviated).day()) + "  " : "")
-                 + "\(clock(slot.start))–\(clock(slot.start + slot.minutes))")
-                .font(.caption2.monospacedDigit()).accessibilityIdentifier("draftTime")
-            TitleField(board: board, id: Board.draftID, title: "")   // last: the grid scrolls just this far above the keyboard
-        }
+        TitleField(board: board, id: Board.draftID, title: "",
+                   time: Text((board.days > 1 ? slot.day.formatted(.dateTime.weekday(.abbreviated).day()) + "  " : "")
+                              + "\(clock(slot.start))–\(clock(slot.start + slot.minutes))"),
+                   visible: visible)
         .padding(.horizontal, 6).padding(.vertical, 4)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
-        .background(Color(hex: "#3B6E8F"), in: .rect(cornerRadius: 6))   // a block with no label
         .foregroundStyle(.white).tint(.white)
-        .contentShape(.rect)
-        .onTapGesture {}   // beside its words: not a tap on the empty grid
-        .background { Button("Cancel") { board.draft = nil }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true) }
+        // The colour of a block with no label. It takes the taps beside the words, which are not taps on the empty grid; a
+        // `.contentShape` around it all would keep them from the suggestions, which stick out of the block.
+        .background { RoundedRectangle(cornerRadius: 6).fill(Color(hex: "#3B6E8F")).onTapGesture {} }
     }
 }
 
