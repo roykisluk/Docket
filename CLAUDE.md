@@ -123,3 +123,8 @@ App
   gear off screen: `#title` could shrink but `#bar` could not (a flex item needs `min-width: 0` itself).
 - `npm test` gives 401s when `.dev.vars` has your own token: run `npx wrangler dev --port 8788 --env-file .dev.vars.example`.
 - Open: `calendar.updateSize()` (gear, layout menu in `client.js`) no longer exists in FullCalendar 7 and throws; settings still open.
+- 2026-12-26. The same fault as Margin's installer had, fixed here before it struck. `tools/reinstall.sh` deleted the working profiles before it had
+  new ones, so one failed renewal left every later build with none; and with no device registered at Apple ("Your team has no devices")
+  the first build, for `generic/platform=iOS`, failed before the one that registers the device again. Now a build that names the device
+  follows a failed one, and the old profiles are put aside and go back when no new ones can be made. Tried with stand-ins for
+  Apple's tools in a made-up home (renewal with and without a registration, signed out, no profile at all), not yet with Apple.

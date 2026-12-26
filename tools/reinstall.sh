@@ -67,6 +67,12 @@ build() {   # build DESTINATION; always lets Xcode make profiles and register th
     -destination "$1" -configuration Release -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
     -derivedDataPath app/build.noindex build) >> "$STATE/build.log" 2>&1
 }
+# With no device registered ("Your team has no devices") only a build that names one works: it registers it again.
+build_any() {
+  build generic/platform=iOS && return
+  for d in "${UP[@]}"; do build "id=$d" && return; done
+  return 1
+}
 left() { echo $(( $(secs "$(profile "$1/embedded.mobileprovision" ExpirationDate)") - $(date +%s) )); }
 names() { security cms -D -i "$APP/embedded.mobileprovision" 2>/dev/null | plutil -extract ProvisionedDevices xml1 -o - - | grep -q "$1"; }
 
@@ -102,7 +108,7 @@ UP=("${NEED[@]}")
 git -C "$SRC" checkout -q --detach origin/main || fail_all "Could not check out main"
 cp "$CONF/Local.xcconfig" "$SRC/app/" || fail_all "Local.xcconfig is missing: run tools/reinstall.sh --install"
 
-build generic/platform=iOS || fail_all "The build failed (see ~/.local/state/docket/build.log)"
+build_any || fail_all "The build failed (see ~/.local/state/docket/build.log)"
 # On a free account a device's registration lapses after 7 days too: if the app's profile does not name a device,
 # build naming it, which registers it again.
 for d in "${UP[@]}"; do
@@ -110,13 +116,22 @@ for d in "${UP[@]}"; do
   log "the app's profile does not name $d: building for it"
   build "id=$d" || fail_all "The build failed (see ~/.local/state/docket/build.log)"
 done
-# Xcode may reuse profiles made days ago: if either has under 6 days left, delete both and build again.
+# Xcode may reuse profiles made days ago: if either has under 6 days left, put both aside and build again. When no new ones can be
+# made (Xcode is signed out, say), the old ones go back, and new work is still installed with them.
+STALE=
 if [ "$(left "$APP")" -lt $((6 * 86400)) ] || [ "$(left "$WIDGET")" -lt $((6 * 86400)) ]; then
   log "a profile has under 6 days left: making new ones"
+  profiles=~/Library/Developer/Xcode/UserData/Provisioning\ Profiles
+  mkdir -p "$STATE/old"
   for f in "$APP" "$WIDGET"; do
-    rm -f ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/"$(profile "$f/embedded.mobileprovision" UUID)".mobileprovision
+    mv "$profiles/$(profile "$f/embedded.mobileprovision" UUID).mobileprovision" "$STATE/old/"
   done
-  build generic/platform=iOS || fail_all "The build failed (see ~/.local/state/docket/build.log)"
+  if ! build_any; then
+    STALE=1
+    mv "$STATE"/old/*.mobileprovision "$profiles/"
+    build_any || fail_all "The build failed (see ~/.local/state/docket/build.log)"
+  fi
+  rm -rf "$STATE/old"
 fi
 # the earlier of the two expiries
 a=$(profile "$APP/embedded.mobileprovision" ExpirationDate) w=$(profile "$WIDGET/embedded.mobileprovision" ExpirationDate)
@@ -134,6 +149,7 @@ for d in "${UP[@]}"; do
   if put "$d"; then
     echo "$expiry" > "$STATE/expiry.$d"; echo "$NEW" > "$STATE/commit.$d"
     log "$d: installed main $(git -C "$SRC" rev-parse --short HEAD) on try $try; runs until $expiry"
+    [ -z "$STALE" ] || fail "$d" "No new profile: is Xcode signed in? (see ~/.local/state/docket/build.log)"
   else
     fail "$d" "Installing failed 6 times: move $(name "$d") closer to the router (see ~/.local/state/docket/build.log)"
   fi
