@@ -142,3 +142,7 @@ App
   wrong one; the filled text shows it before Return.
 - UI tests: the simulator never delivers Escape or `typeKey(.return)`; `typeKey("\n")` is a keyboard's Return, `typeText("\n")` skips
   `onKeyPress`. So Escape (one `.cancelAction` button in `Completing`: hides the suggestions, else drops the new block) has no test.
+- 2026-12-28. `tools/reinstall.sh` can reach a device over Tailscale: if a bridge script is at `~/.local/state/device-bridge/bridge.py`, it
+  makes the device visible to Xcode while the job runs. The bridge serves one device at a time, so the script asks for it again before each
+  use of a device. The job now checks first whether a device needs an install, and looks only for those that do: it used to log
+  "not reachable" on every network change. Tried through launchd with the iPad unplugged. The bridge is not in this repository.

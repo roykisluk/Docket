@@ -14,6 +14,9 @@ CONF=~/.config/docket STATE=~/.local/state/docket
 SRC=$STATE/src/Docket
 APP=$SRC/app/build.noindex/Build/Products/Release-iphoneos/Docket.app
 WIDGET=$APP/PlugIns/DocketWidget.appex
+# Optional: a script that makes a device visible over Tailscale while this one runs (Xcode finds devices only on its own network;
+# how: https://dev.to/kvnpt/how-to-remotely-iterate-deploy-your-sideloaded-ios-apps-over-tailnet-jak). Without it, nothing changes.
+BRIDGE=~/.local/state/device-bridge/bridge.py
 PLIST=~/Library/LaunchAgents/app.docket.reinstall.plist
 mkdir -p "$CONF" "$STATE/src"
 
@@ -70,14 +73,17 @@ build() {   # build DESTINATION; always lets Xcode make profiles and register th
 # With no device registered ("Your team has no devices") only a build that names one works: it registers it again.
 build_any() {
   build generic/platform=iOS && return
-  for d in "${UP[@]}"; do build "id=$d" && return; done
+  for d in "${UP[@]}"; do bridge "$d"; build "id=$d" && return; done
   return 1
 }
 left() { echo $(( $(secs "$(profile "$1/embedded.mobileprovision" ExpirationDate)") - $(date +%s) )); }
 names() { security cms -D -i "$APP/embedded.mobileprovision" 2>/dev/null | plutil -extract ProvisionedDevices xml1 -o - - | grep -q "$1"; }
 
+# The bridge serves one device at a time, so call this again before each use of a device.
+bridge() { [ ! -f "$BRIDGE" ] || /usr/bin/python3 "$BRIDGE" start "$1" $$ >> "$STATE/build.log" 2>&1; }
 # The Mac can miss a device for a few seconds, so look up to 5 times.
 up() {
+  bridge "$1"
   for try in 1 2 3 4 5; do
     xcrun devicectl list devices 2>/dev/null | grep "$1" | grep -qwE "connected|available" && return
     [ $try = 5 ] || sleep 5
@@ -88,22 +94,21 @@ up() {
 DEVICES=()
 while read -r d; do [ -n "$d" ] && DEVICES+=("$d"); done < "$CONF/devices" 2>/dev/null
 [ ${#DEVICES[@]} -gt 0 ] || { log "no devices in ~/.config/docket/devices"; exit 1; }
-UP=()
+# Install only where there is a reason: a new app/ on main, never installed by this job, or SOON days or less left.
+git -C "$SRC" fetch -q origin || fail_all "Could not fetch main from GitHub"
+NEW=$(git -C "$SRC" rev-parse --short origin/main:app)   # the app folder's tree: a server or log commit installs nothing
+NEED=()
 for d in "${DEVICES[@]}"; do
+  [ "$(cat "$STATE/commit.$d" 2>/dev/null)" != "$NEW" ] || [ "$(days_left "$d")" -le $SOON ] && NEED+=("$d")
+done
+[ ${#NEED[@]} -gt 0 ] || exit 0
+UP=()
+for d in "${NEED[@]}"; do
   if up "$d"; then UP+=("$d")
   else fail "$d" "$(name "$d") was not reachable: put the Mac (and the iPad) on the iPhone's hotspot, or plug in the cable"; fi
 done
 [ ${#UP[@]} -gt 0 ] || exit 1
 
-# Install only where there is a reason: a new app/ on main, never installed by this job, or SOON days or less left.
-git -C "$SRC" fetch -q origin || fail_all "Could not fetch main from GitHub"
-NEW=$(git -C "$SRC" rev-parse --short origin/main:app)   # the app folder's tree: a server or log commit installs nothing
-NEED=()
-for d in "${UP[@]}"; do
-  [ "$(cat "$STATE/commit.$d" 2>/dev/null)" != "$NEW" ] || [ "$(days_left "$d")" -le $SOON ] && NEED+=("$d")
-done
-[ ${#NEED[@]} -gt 0 ] || exit $FAILED
-UP=("${NEED[@]}")
 # Build main as pushed, never half-done work in the repository's own folder.
 git -C "$SRC" checkout -q --detach origin/main || fail_all "Could not check out main"
 cp "$CONF/Local.xcconfig" "$SRC/app/" || fail_all "Local.xcconfig is missing: run tools/reinstall.sh --install"
@@ -114,7 +119,7 @@ build_any || fail_all "The build failed (see ~/.local/state/docket/build.log)"
 for d in "${UP[@]}"; do
   names "$d" && continue
   log "the app's profile does not name $d: building for it"
-  build "id=$d" || fail_all "The build failed (see ~/.local/state/docket/build.log)"
+  bridge "$d"; build "id=$d" || fail_all "The build failed (see ~/.local/state/docket/build.log)"
 done
 # Xcode may reuse profiles made days ago: if either has under 6 days left, put both aside and build again. When no new ones can be
 # made (Xcode is signed out, say), the old ones go back, and new work is still installed with them.
@@ -138,6 +143,7 @@ a=$(profile "$APP/embedded.mobileprovision" ExpirationDate) w=$(profile "$WIDGET
 expiry=$([ "$(secs "$a")" -le "$(secs "$w")" ] && echo "$a" || echo "$w")
 # On weak Wi-Fi most tries fail at once and a later one goes through, so try up to 6 times.
 put() {
+  bridge "$1"
   for try in 1 2 3 4 5 6; do
     xcrun devicectl device install app --device "$1" "$APP" --timeout 120 >> "$STATE/build.log" 2>&1 && return
     [ $try = 6 ] || sleep 5
