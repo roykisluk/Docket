@@ -146,3 +146,7 @@ App
   makes the device visible to Xcode while the job runs. The bridge serves one device at a time, so the script asks for it again before each
   use of a device. The job now checks first whether a device needs an install, and looks only for those that do: it used to log
   "not reachable" on every network change. Tried through launchd with the iPad unplugged. The bridge is not in this repository.
+- 2026-12-30. "No Accounts" from xcodebuild in `tools/reinstall.sh` means that the Mac is locked, not that Xcode is signed out: macOS then refuses to
+  read the login from the keychain (-25308). The script now asks whether the Mac is locked. If so it still installs new work with the
+  old profiles, and with 3 days or less left it waits up to 9 hours for the unlock and starts again. The waiting is done by a process of its own, so
+  that the bridge is let go of. Tried with stand-ins for Apple's tools in a made-up home, eight cases; not yet with a real unlock.

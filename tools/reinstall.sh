@@ -47,6 +47,21 @@ PLISTEOF
   exit
 fi
 
+# While the Mac is locked, macOS does not let Xcode read its login from the keychain: it says "No Accounts", and can make no new profile.
+locked() { /usr/sbin/ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; }
+# The work is done by a second copy of this script. When that one ends with 75 (no new profile, as the Mac is locked), this one waits for
+# the Mac to be unlocked and starts it again; meanwhile nothing holds the bridge, which other apps' jobs use too.
+if [ "${1:-}" != --once ]; then
+  "$0" --once; code=$?
+  [ $code = 75 ] || exit $code
+  for _ in $(seq 540); do   # 9 hours: then the next run is near
+    locked || exec "$0" --once
+    sleep 60
+  done
+  exit 1
+fi
+
+LOCKED="The Mac is locked, so Xcode cannot make new profiles: unlock it, and they are made"
 log() { echo "$(date '+%F %T') $*" >> "$STATE/reinstall.log"; }
 secs() { TZ=UTC date -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s; }   # a profile's ExpirationDate
 name() { xcrun devicectl list devices 2>/dev/null | grep "$1" | awk -F'  +' '{print $1}'; }
@@ -62,7 +77,10 @@ fail() {   # fail UDID MESSAGE: logs, notifies (at most every 6 h) when SOON day
     osascript -e "display notification \"$2\" with title \"Docket on $(name "$1") expires in $left day$([ "$left" = 1 ] || echo s)\" subtitle \"The reinstall failed\""
   fi
 }
-fail_all() { for d in "${DEVICES[@]}"; do fail "$d" "$1"; done; exit 1; }
+fail_all() { for d in "${DEVICES[@]}"; do fail "$d" "$1"; done; exit "${2:-1}"; }
+# a build that failed: because of the lock, or for a reason of its own?
+no_login() { locked && tail -n 300 "$STATE/build.log" | grep -q "No Accounts"; }
+fail_build() { no_login && fail_all "$LOCKED" 75; fail_all "$1"; }
 # profile FILE KEY: a key of the provisioning profile inside the app or the widget
 profile() { security cms -D -i "$1" 2>/dev/null | plutil -extract "$2" raw - 2>/dev/null; }
 build() {   # build DESTINATION; always lets Xcode make profiles and register the device
@@ -113,26 +131,30 @@ done
 git -C "$SRC" checkout -q --detach origin/main || fail_all "Could not check out main"
 cp "$CONF/Local.xcconfig" "$SRC/app/" || fail_all "Local.xcconfig is missing: run tools/reinstall.sh --install"
 
-build_any || fail_all "The build failed (see ~/.local/state/docket/build.log)"
+build_any || fail_build "The build failed (see ~/.local/state/docket/build.log)"
 # On a free account a device's registration lapses after 7 days too: if the app's profile does not name a device,
 # build naming it, which registers it again.
 for d in "${UP[@]}"; do
   names "$d" && continue
   log "the app's profile does not name $d: building for it"
-  bridge "$d"; build "id=$d" || fail_all "The build failed (see ~/.local/state/docket/build.log)"
+  bridge "$d"; build "id=$d" || fail_build "The build failed (see ~/.local/state/docket/build.log)"
 done
 # Xcode may reuse profiles made days ago: if either has under 6 days left, put both aside and build again. When no new ones can be
-# made (Xcode is signed out, say), the old ones go back, and new work is still installed with them.
-STALE=
+# made (Xcode is signed out, say), the old ones go back, and new work is still installed with them. The same while the Mac is locked.
+STALE= WAIT=
 if [ "$(left "$APP")" -lt $((6 * 86400)) ] || [ "$(left "$WIDGET")" -lt $((6 * 86400)) ]; then
+  STALE=1; locked && STALE=locked
+fi
+if [ "$STALE" = 1 ]; then
   log "a profile has under 6 days left: making new ones"
   profiles=~/Library/Developer/Xcode/UserData/Provisioning\ Profiles
   mkdir -p "$STATE/old"
   for f in "$APP" "$WIDGET"; do
     mv "$profiles/$(profile "$f/embedded.mobileprovision" UUID).mobileprovision" "$STATE/old/"
   done
-  if ! build_any; then
-    STALE=1
+  if build_any; then STALE=
+  else
+    no_login && STALE=locked
     mv "$STATE"/old/*.mobileprovision "$profiles/"
     build_any || fail_all "The build failed (see ~/.local/state/docket/build.log)"
   fi
@@ -155,9 +177,12 @@ for d in "${UP[@]}"; do
   if put "$d"; then
     echo "$expiry" > "$STATE/expiry.$d"; echo "$NEW" > "$STATE/commit.$d"
     log "$d: installed main $(git -C "$SRC" rev-parse --short HEAD) on try $try; runs until $expiry"
-    [ -z "$STALE" ] || fail "$d" "No new profile: is Xcode signed in? (see ~/.local/state/docket/build.log)"
+    [ -n "$STALE" ] || continue
+    if [ "$STALE" = 1 ]; then fail "$d" "No new profile: is Xcode signed in? (see ~/.local/state/docket/build.log)"
+    elif [ "$(days_left "$d")" -le $SOON ]; then fail "$d" "$LOCKED"; WAIT=1; fi   # with more days left there is time
   else
     fail "$d" "Installing failed 6 times: move $(name "$d") closer to the router (see ~/.local/state/docket/build.log)"
   fi
 done
+[ -z "$WAIT" ] || exit 75
 exit $FAILED
